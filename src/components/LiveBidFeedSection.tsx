@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuction } from "./AuctionProvider";
+import { formatUsd, useAuction } from "./AuctionProvider";
 
 export function LiveBidFeedSection() {
   const { bids, highestBid } = useAuction();
@@ -21,7 +21,10 @@ export function LiveBidFeedSection() {
             </h3>
           </div>
           <span className="font-mono text-xs text-[#555555]">
-            TOP BID: <strong className="text-[#111111]">${highestBid}</strong>{" "}
+            TOP BID:{" "}
+            <strong className="text-[#111111]">
+              {formatUsd(highestBid)}
+            </strong>{" "}
             USD
           </span>
         </div>
@@ -65,7 +68,7 @@ export function LiveBidFeedSection() {
                     {bid.timestamp}
                   </span>
                   <span className="font-display text-2xl text-[#111111] leading-none">
-                    ${bid.amount}
+                    {formatUsd(bid.amount)}
                   </span>
                 </div>
               </div>

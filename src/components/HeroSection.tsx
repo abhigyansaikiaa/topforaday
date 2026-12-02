@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useAuction } from "./AuctionProvider";
+import { formatUsd, useAuction } from "./AuctionProvider";
 
 function getUtcMidnightCountdown(): { hours: string; minutes: string; seconds: string } {
   const now = new Date();
@@ -181,7 +181,7 @@ export function HeroSection() {
               data-testid="hero-highest-bid"
               className="font-display text-4xl sm:text-5xl text-[#111111] leading-none"
             >
-              ${highestBid}
+              {formatUsd(highestBid)}
             </div>
           </div>
 

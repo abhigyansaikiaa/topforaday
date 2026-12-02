@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useAuction } from "./AuctionProvider";
+import { formatUsd, useAuction } from "./AuctionProvider";
 
 const INCREMENT_CHIPS = [1, 5, 10, 25, 100];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -85,7 +85,7 @@ export function BidFormSection() {
 
     if (numericBid < nextMinimumBid) {
       setErrorMsg(
-        `Bid too low. Enter at least $${nextMinimumBid} ($1 higher than the current $${highestBid} highest bid).`
+        `Bid too low. Enter at least ${formatUsd(nextMinimumBid)} ($1 higher than the current ${formatUsd(highestBid)} highest bid).`
       );
       return;
     }
@@ -106,7 +106,7 @@ export function BidFormSection() {
     }
 
     setSuccessMsg(
-      `Bid placed: ${trimmedName} is now leading at $${numericBid}. Next minimum bid is $${numericBid + 1}.`
+      `Bid placed: ${trimmedName} is now leading at ${formatUsd(numericBid)}. Next minimum bid is ${formatUsd(numericBid + 1)}.`
     );
     setBidAmount(String(numericBid + 1));
     setIsSubmitting(false);
@@ -129,10 +129,12 @@ export function BidFormSection() {
           </div>
           <div className="font-mono text-xs text-[#555555] uppercase">
             CURRENT HIGHEST:{" "}
-            <span className="text-[#111111] font-semibold">${highestBid}</span>{" "}
+            <span className="text-[#111111] font-semibold">
+              {formatUsd(highestBid)}
+            </span>{" "}
             · MIN NEXT:{" "}
             <span className="text-[#2563EB] font-semibold">
-              ${nextMinimumBid}
+              {formatUsd(nextMinimumBid)}
             </span>
           </div>
         </div>
@@ -276,10 +278,28 @@ export function BidFormSection() {
                   step={1}
                   required
                   value={bidAmount}
-                  onChange={(e) => setBidAmount(e.target.value)}
+                  onChange={(e) => {
+                    setErrorMsg(null);
+                    setBidAmount(e.target.value);
+                  }}
+                  placeholder={String(nextMinimumBid)}
                   className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none pl-7 pr-3.5 py-2.5 font-mono text-sm font-semibold text-[#111111]"
                 />
               </div>
+              <p className="mt-2 font-mono text-[11px] text-[#555555]">
+                Minimum acceptable bid:{" "}
+                <span className="text-[#111111] font-semibold">
+                  {formatUsd(nextMinimumBid)}
+                </span>{" "}
+                ($1 above current {formatUsd(highestBid)} highest bid)
+              </p>
+              {bidAmount.trim() !== "" &&
+                Number.isFinite(Number(bidAmount)) &&
+                Number(bidAmount) < nextMinimumBid && (
+                  <p className="mt-1 font-mono text-[11px] text-[#111111] underline decoration-[#2563EB] underline-offset-2">
+                    Enter at least {formatUsd(nextMinimumBid)} to place a valid bid.
+                  </p>
+                )}
             </div>
           </div>
 

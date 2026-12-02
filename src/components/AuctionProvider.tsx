@@ -46,6 +46,14 @@ interface AuctionContextValue {
   submitBid: (input: SubmitBidInput) => { ok: boolean; error?: string };
 }
 
+export function formatUsd(amount: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
 const INITIAL_HIGHEST_BID = 47;
 
 const INITIAL_SAMPLE_BIDS: AuctionBid[] = [
@@ -138,7 +146,7 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
       if (input.amount < minRequired) {
         return {
           ok: false,
-          error: `Your bid must be at least $${minRequired} ($1 above the current $${currentHighest} highest bid).`,
+          error: `Your bid must be at least ${formatUsd(minRequired)} ($1 above the current ${formatUsd(currentHighest)} highest bid).`,
         };
       }
 
@@ -191,7 +199,7 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
           setBids((prev) => [rivalBid, ...prev]);
           setIsOutbid(true);
           setOutbidMessage(
-            `You have been outbid. Simulated rival FocusGrid bid $${rivalAmount}. Raise your bid to $${rivalAmount + 1} or more to retake the lead.`
+            `You have been outbid. Simulated rival FocusGrid bid ${formatUsd(rivalAmount)}. Raise your bid to ${formatUsd(rivalAmount + 1)} or more to retake the lead.`
           );
         }, 45_000);
       }
