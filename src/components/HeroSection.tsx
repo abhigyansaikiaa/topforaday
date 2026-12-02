@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+
+gsap.registerPlugin(ScrollTrigger);
+
+const HeroBillboard3D = dynamic(() => import("./HeroBillboard3D"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[360px] sm:h-[440px] lg:h-[480px] flex items-center justify-center">
+      <div className="w-72 h-48 border-2 border-[#111111] bg-white p-6 flex flex-col justify-between shadow-[10px_10px_0_#D8D8D5]">
+        <span className="font-mono text-xs text-[#2563EB]">FIG. 01</span>
+        <span className="font-display text-4xl text-[#111111]">TOPFORADAY</span>
+      </div>
+    </div>
+  ),
+});
+
+export function HeroSection() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const scrollProgressRef = useRef(0);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    const ctx = gsap.context(() => {
+      if (!prefersReducedMotion) {
+        gsap.from(".hero-line-inner", {
+          yPercent: 105,
+          duration: 0.85,
+          stagger: 0.09,
+          ease: "power3.out",
+          clearProps: "transform",
+        });
+
+        if (headlineRef.current) {
+          gsap.to(headlineRef.current, {
+            y: -24,
+            ease: "none",
+            scrollTrigger: {
+              trigger: el,
+              start: "top top",
+              end: "bottom top",
+              scrub: true,
+            },
+          });
+        }
+      }
+
+      ScrollTrigger.create({
+        trigger: el,
+        start: "top top",
+        end: "bottom top",
+        scrub: true,
+        onUpdate: (self) => {
+          scrollProgressRef.current = self.progress;
+        },
+      });
+    }, sectionRef);
+
+    return () => {
+      ctx.revert();
+    };
+  }, []);
+
+  return (
+    <section
+      id="home"
+      ref={sectionRef}
+      className="relative bg-[#F2F2F0] pt-28 sm:pt-32 pb-12 px-4 sm:px-8 flex flex-col justify-between overflow-hidden"
+    >
+      {/* Top Headline — Restrained Swiss/BPCO Editorial Contrast */}
+      <div className="max-w-[950px] mx-auto text-center z-10 mb-4 sm:mb-6 relative">
+        <h1
+          ref={headlineRef}
+          className="font-display text-[32px] sm:text-[52px] lg:text-[66px] uppercase tracking-[-0.02em] leading-[0.95] text-[#111111]"
+        >
+          <span className="block overflow-hidden pb-0.5">
+            <span className="hero-line-inner block">ONE HOMEPAGE SPOTLIGHT</span>
+          </span>
+
+          <span className="block overflow-hidden pb-0.5">
+            <span
+              className="hero-line-inner block text-transparent"
+              style={{ WebkitTextStroke: "1.5px #111111" }}
+            >
+              FOR INDIE MAKERS
+            </span>
+          </span>
+
+          <span className="block overflow-hidden pb-1">
+            <span className="hero-line-inner inline-block relative">
+              EVERY DAY<span className="text-[#2563EB]">.</span>
+              <span
+                aria-hidden="true"
+                className="block h-[2px] w-full bg-[#111111] mt-1"
+              />
+            </span>
+          </span>
+        </h1>
+      </div>
+
+      {/* Main 3D Architectural Billboard */}
+      <div className="w-full max-w-[1100px] mx-auto my-2 z-10">
+        <HeroBillboard3D scrollProgressRef={scrollProgressRef} />
+      </div>
+
+      {/* Bottom Metadata & Scroll Prompt */}
+      <div className="max-w-[1440px] w-full mx-auto flex flex-col sm:flex-row items-start sm:items-end justify-between gap-6 z-10 pt-4">
+        <div className="font-mono text-[10px] sm:text-[11px] leading-[1.5] text-[#555555] uppercase tracking-[0.08em]">
+          <div className="text-[#111111] font-semibold">© TOPFORADAY</div>
+          <div>DAILY PRODUCT SPOTLIGHT PLATFORM</div>
+          <div className="text-[#222222]">
+            DISCOVERY / CURATION / SPOTLIGHT / ARCHIVE
+          </div>
+        </div>
+
+        <div className="self-center flex flex-col items-center gap-2">
+          <span className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#222222]">
+            PLEASE SCROLL TO EXPLORE
+          </span>
+          <div className="grid grid-cols-3 gap-0.5 w-4 h-4" aria-hidden="true">
+            <span className="bg-[#111111]" />
+            <span className="bg-transparent" />
+            <span className="bg-[#111111]" />
+            <span className="bg-transparent" />
+            <span className="bg-[#2563EB]" />
+            <span className="bg-transparent" />
+            <span className="bg-[#111111]" />
+            <span className="bg-transparent" />
+            <span className="bg-[#111111]" />
+          </div>
+        </div>
+
+        <div className="hidden sm:block w-48" />
+      </div>
+    </section>
+  );
+}

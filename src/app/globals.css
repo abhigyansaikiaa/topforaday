@@ -1,26 +1,80 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-offwhite: #f2f2f0;
+  --color-paper: #ffffff;
+  --color-ink: #111111;
+  --color-darkgrey: #292929;
+  --color-lightgrey: #d8d8d5;
+  --color-blue: #2563eb;
+  --font-display: var(--font-display), "Arial Narrow", sans-serif;
+  --font-mono: var(--font-mono), monospace;
+  --font-sans: var(--font-sans), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  color-scheme: light;
+  --offwhite: #f2f2f0;
+  --paper: #ffffff;
+  --ink: #111111;
+  --darkgrey: #292929;
+  --lightgrey: #d8d8d5;
+  --blue: #2563eb;
+}
+
+html,
+body {
+  background-color: #f2f2f0;
+  color: #111111;
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+/* Scanline + subtle grain for #101010 dark section */
+.bpco-scanlines {
+  background-color: #101010;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* Dotted pill outline */
+.dotted-pill {
+  border: 1px dotted #111111;
+  border-radius: 9999px;
+}
+
+/* Checkerboard micro-pattern */
+.checker-block {
+  background-image:
+    linear-gradient(45deg, #111111 25%, transparent 25%),
+    linear-gradient(-45deg, #111111 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #111111 75%),
+    linear-gradient(-45deg, transparent 75%, #111111 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+}
+
+/* Rotating circular stamp text */
+@keyframes slow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.animate-slow-spin {
+  animation: slow-spin 22s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slow-spin {
+    animation: none !important;
+  }
 }
