@@ -26,12 +26,13 @@ const PHILOSOPHY_CARDS = [
   },
   {
     num: "02",
-    title: "CURATION",
+    title: "AUCTION RULES",
     bgWord: "VISIBILITY",
-    desc1: "Every submission is reviewed for quality, originality, and craft.",
+    desc1:
+      "The highest bid wins. No editorial selection. No team approval. The auction decides.",
     desc2:
-      "Connect independent makers with curious visitors through a calm, intentional editorial format.",
-    caption: "EDITORIAL_REVIEW_02",
+      "At midnight UTC, the leading bid claims the full 24-hour homepage spotlight.",
+    caption: "HIGHEST_BID_02",
   },
   {
     num: "03",
@@ -224,7 +225,7 @@ export function WeArePanorama() {
               <line x1="170" y1="110" x2="250" y2="110" stroke="#111111" strokeWidth="1.5" strokeDasharray="4 4" />
               <circle cx="290" cy="110" r="42" stroke="#2563EB" strokeWidth="2" />
               <text x="290" y="114" textAnchor="middle" fill="#111111" fontSize="13" fontFamily="monospace">
-                CURATE
+                AUCTION
               </text>
               <line x1="332" y1="110" x2="430" y2="110" stroke="#111111" strokeWidth="1.5" />
               <rect x="430" y="55" width="150" height="110" stroke="#111111" strokeWidth="1.5" />

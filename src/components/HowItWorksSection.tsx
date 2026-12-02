@@ -3,21 +3,27 @@
 const STEPS = [
   {
     num: "01",
-    title: "SUBMIT",
+    title: "SUBMIT AND BID",
     code: "STEP_01",
-    desc: "Share your product link, tagline, and story for editorial review.",
+    desc: "Submit your product and place a bid. Minimum bid is $1.",
   },
   {
     num: "02",
-    title: "CURATE",
+    title: "ANYONE CAN OUTBID YOU",
     code: "STEP_02",
-    desc: "Our team reviews submissions for originality, quality, and clarity.",
+    desc: "Other participants can place a higher bid at any time.",
   },
   {
     num: "03",
-    title: "SPOTLIGHT",
+    title: "MIDNIGHT DECIDES",
     code: "STEP_03",
-    desc: "Selected products take the full homepage spotlight for 24 hours and enter the archive.",
+    desc: "The highest bid at midnight UTC wins the daily auction.",
+  },
+  {
+    num: "04",
+    title: "GET THE SPOTLIGHT",
+    code: "STEP_04",
+    desc: "The winner gets the homepage for 24 hours. Losing bidders are refunded in full.",
   },
 ];
 
@@ -42,10 +48,10 @@ export function HowItWorksSection() {
           </span>
         </div>
 
-        <div className="relative grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <div
             aria-hidden="true"
-            className="hidden md:block absolute top-12 left-[15%] right-[15%] h-px bg-[#111111]/25"
+            className="hidden lg:block absolute top-12 left-[12%] right-[12%] h-px bg-[#111111]/25"
           />
 
           {STEPS.map((step) => (

@@ -17,7 +17,7 @@ export default function TermsPage() {
           </p>
           <p className="font-sans text-sm text-[#292929] leading-relaxed">
             Submitted products must be real, live, and owned by the submitting
-            maker. Editorial review determines daily spotlight scheduling.
+            maker. The highest valid bid at midnight UTC determines daily spotlight scheduling.
           </p>
           <div className="pt-2">
             <Link

@@ -1,9 +1,27 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useAuction } from "./AuctionProvider";
+
+function getUtcMidnightCountdown(): { hours: string; minutes: string; seconds: string } {
+  const now = new Date();
+  const nextMidnightUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0
+  );
+  const diffSeconds = Math.max(0, Math.floor((nextMidnightUtc - now.getTime()) / 1000));
+  const hours = String(Math.floor(diffSeconds / 3600)).padStart(2, "0");
+  const minutes = String(Math.floor((diffSeconds % 3600) / 60)).padStart(2, "0");
+  const seconds = String(diffSeconds % 60).padStart(2, "0");
+  return { hours, minutes, seconds };
+}
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -20,9 +38,35 @@ const HeroBillboard3D = dynamic(() => import("./HeroBillboard3D"), {
 });
 
 export function HeroSection() {
+  const { featuredProduct, highestBid } = useAuction();
   const sectionRef = useRef<HTMLElement>(null);
   const headlineRef = useRef<HTMLHeadingElement>(null);
   const scrollProgressRef = useRef(0);
+  const [countdown, setCountdown] = useState({
+    hours: "00",
+    minutes: "00",
+    seconds: "00",
+  });
+
+  useEffect(() => {
+    const initId = setTimeout(() => {
+      setCountdown(getUtcMidnightCountdown());
+    }, 0);
+    const intervalId = setInterval(() => {
+      setCountdown(getUtcMidnightCountdown());
+    }, 1000);
+    return () => {
+      clearTimeout(initId);
+      clearInterval(intervalId);
+    };
+  }, []);
+
+  const scrollToBidForm = () => {
+    const target = document.getElementById("bid-form");
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -112,6 +156,57 @@ export function HeroSection() {
       {/* Main 3D Architectural Billboard */}
       <div className="w-full max-w-[1100px] mx-auto my-2 z-10">
         <HeroBillboard3D scrollProgressRef={scrollProgressRef} />
+      </div>
+
+      {/* Daily Auction Bar */}
+      <div className="w-full max-w-[1100px] mx-auto my-4 z-10">
+        <div className="bg-white/80 backdrop-blur-md border border-[#111111] px-5 py-5 sm:px-8 sm:py-6 grid grid-cols-1 md:grid-cols-4 gap-5 items-center">
+          <div>
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#777777] block mb-1">
+              CURRENT FEATURED PRODUCT
+            </span>
+            <div className="font-display text-2xl sm:text-3xl uppercase text-[#111111] leading-none">
+              {featuredProduct.name}
+            </div>
+            <div className="font-sans text-xs text-[#555555] mt-1">
+              {featuredProduct.attribution}
+            </div>
+          </div>
+
+          <div className="md:border-l md:border-[#D8D8D5] md:pl-6">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#777777] block mb-1">
+              CURRENT HIGHEST BID
+            </span>
+            <div
+              data-testid="hero-highest-bid"
+              className="font-display text-4xl sm:text-5xl text-[#111111] leading-none"
+            >
+              ${highestBid}
+            </div>
+          </div>
+
+          <div className="md:border-l md:border-[#D8D8D5] md:pl-6">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#777777] block mb-1">
+              ENDS AT MIDNIGHT UTC
+            </span>
+            <div
+              aria-live="off"
+              className="font-mono text-xl sm:text-2xl font-semibold tracking-tight text-[#111111]"
+            >
+              {countdown.hours}h : {countdown.minutes}m : {countdown.seconds}s
+            </div>
+          </div>
+
+          <div className="flex md:justify-end">
+            <button
+              type="button"
+              onClick={scrollToBidForm}
+              className="w-full md:w-auto bg-[#2563EB] hover:bg-[#111111] text-white font-mono text-xs sm:text-sm tracking-[0.12em] uppercase px-6 py-3.5 transition-colors cursor-pointer"
+            >
+              Place a Bid
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Bottom Metadata & Scroll Prompt */}

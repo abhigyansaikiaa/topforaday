@@ -5,9 +5,12 @@ import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+import { AuctionProvider } from "@/components/AuctionProvider";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { FixedHeader } from "@/components/FixedHeader";
 import { HeroSection } from "@/components/HeroSection";
+import { BidFormSection } from "@/components/BidFormSection";
+import { LiveBidFeedSection } from "@/components/LiveBidFeedSection";
 import { WordCloudManifesto } from "@/components/WordCloudManifesto";
 import { WeArePanorama } from "@/components/WeArePanorama";
 import { PlatformCapabilitiesSection } from "@/components/PlatformCapabilitiesSection";
@@ -47,33 +50,39 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F2F2F0] text-[#111111]">
-      <LoadingScreen />
-      <FixedHeader />
+    <AuctionProvider>
+      <div className="min-h-screen bg-[#F2F2F0] text-[#111111]">
+        <LoadingScreen />
+        <FixedHeader />
 
-      <main>
-        <HeroSection />
+        <main>
+          <HeroSection />
 
-        <WordCloudManifesto />
+          <BidFormSection />
 
-        <WeArePanorama />
+          <LiveBidFeedSection />
 
-        <PlatformCapabilitiesSection />
+          <WordCloudManifesto />
 
-        <DarkWhatWeDoSection />
+          <WeArePanorama />
 
-        <HowItWorksSection />
+          <PlatformCapabilitiesSection />
 
-        <MetricsSection />
+          <DarkWhatWeDoSection />
 
-        <SolutionsSection />
+          <HowItWorksSection />
 
-        <CustomerProofSection />
+          <MetricsSection />
 
-        <FinalCtaSection />
-      </main>
+          <SolutionsSection />
 
-      <DotMatrixFooter />
-    </div>
+          <CustomerProofSection />
+
+          <FinalCtaSection />
+        </main>
+
+        <DotMatrixFooter />
+      </div>
+    </AuctionProvider>
   );
 }
