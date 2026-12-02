@@ -119,7 +119,7 @@ export default function HeroBillboard3D({
 
     const f1 = createBillboardFaceTexture({
       num: "01",
-      headlineLines: ["TOPFORADAY", "ONE SPOTLIGHT", "EVERY DAY"],
+      headlineLines: ["Top for a day", "ONE SPOTLIGHT", "EVERY DAY"],
       subLabel: "BUILT FOR INDEPENDENT MAKERS",
       stampText: "24H SPOT",
     });
@@ -133,12 +133,12 @@ export default function HeroBillboard3D({
       num: "03",
       headlineLines: ["CURATION", "VISIBILITY", "DISCOVERY", "CRAFT"],
       subLabel: "NO CROWDED FEEDS",
-      stampText: "TOPFORADAY",
+      stampText: "Top for a day",
     });
     const f4 = createBillboardFaceTexture({
       num: "04",
       headlineLines: ["DAILY", "DISCOVERY", "RETHOUGHT."],
-      subLabel: "TOPFORADAY PLATFORM",
+      subLabel: "Top for a day PLATFORM",
       stampText: "V1.0",
     });
 
@@ -269,7 +269,7 @@ export default function HeroBillboard3D({
         <div className="border-2 border-[#111111] bg-white p-8 sm:p-12 shadow-[12px_12px_0_#292929] max-w-md w-full">
           <div className="font-mono text-xs text-[#2563EB] mb-3">FIG. 01</div>
           <div className="font-display text-5xl sm:text-6xl leading-none tracking-tight text-[#111111] mb-4">
-            TOPFORADAY
+            Top for a day
           </div>
           <div className="font-mono text-xs text-[#555555]">
             ONE SPOTLIGHT · BUILT FOR INDEPENDENT MAKERS

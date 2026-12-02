@@ -21,11 +21,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "TopForADay — One Spotlight. Every Day.",
+  title: "Top for a day — One Spotlight. Every Day.",
   description:
-    "TopForADay is a curated daily spotlight platform where independent products own the homepage for 24 hours.",
+    "Top for a day is a curated daily spotlight platform where independent products own the homepage for 24 hours.",
   openGraph: {
-    title: "TopForADay — One Spotlight. Every Day.",
+    title: "Top for a day — One Spotlight. Every Day.",
     description:
       "One homepage spotlight, one product, every day. Built for independent makers and curious visitors.",
     type: "website",

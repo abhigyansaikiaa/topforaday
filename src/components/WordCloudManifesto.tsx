@@ -85,7 +85,7 @@ export function WordCloudManifesto() {
             Great products deserve more than a crowded feed.
           </h2>
           <p className="font-sans text-sm sm:text-base text-[#555555] leading-relaxed mb-6">
-            TopForADay gives one selected product the full homepage spotlight
+            Top for a day gives one selected product the full homepage spotlight
             for 24 hours, helping independent makers reach people who care about
             what they build.
           </p>

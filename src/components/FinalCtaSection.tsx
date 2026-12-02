@@ -21,7 +21,7 @@ export function FinalCtaSection() {
         </h2>
 
         <p className="font-sans text-sm sm:text-base text-[#555555] max-w-xl mx-auto leading-relaxed mb-10">
-          See how TopForADay can showcase your independent product to curious
+          See how Top for a day can showcase your independent product to curious
           visitors for 24 hours.
         </p>
 

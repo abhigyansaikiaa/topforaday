@@ -27,7 +27,7 @@ export function DarkWhatWeDoSection() {
 
         <p className="font-sans text-sm sm:text-base text-[#555555] max-w-2xl mx-auto leading-relaxed mb-14">
           From curated launches and maker profiles to a permanent spotlight
-          archive, TopForADay is built to give independent products undivided
+          archive, Top for a day is built to give independent products undivided
           attention for 24 hours.
         </p>
 

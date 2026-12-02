@@ -65,7 +65,7 @@ function createCubeFaceTexture(
 
     ctx.fillStyle = "#777777";
     ctx.font = "500 16px monospace";
-    ctx.fillText("TOPFORADAY // FEATURE", 54, 706);
+    ctx.fillText("Top for a day // FEATURE", 54, 706);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -195,8 +195,8 @@ export default function CapabilityCube3D({
       <div className="w-full h-[320px] flex items-center justify-center">
         <div className="w-56 h-56 border-2 border-[#111111] bg-white p-6 flex flex-col justify-between shadow-[8px_8px_0_#D8D8D5]">
           <span className="font-mono text-xs text-[#2563EB]">01 — 04</span>
-          <span className="font-display text-3xl uppercase text-[#111111]">
-            TOPFORADAY FEATURES
+          <span className="font-display text-3xl text-[#111111]">
+            Top for a day FEATURES
           </span>
         </div>
       </div>

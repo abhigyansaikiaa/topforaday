@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Menu, Sparkles } from "lucide-react";
+import { Menu } from "lucide-react";
 
 const NAV_ITEMS = [
   { id: "home", label: "HOME" },
@@ -158,18 +158,17 @@ export function FixedHeader() {
               transition={{ duration: 0.18 }}
               className="flex items-center gap-1.5 sm:gap-3 px-2.5 sm:px-3.5 py-1.5"
             >
-              {/* TopForADay Brand Logo */}
+              {/* Topforaday Brand Wordmark */}
               <motion.a
                 href="#home"
                 initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
                 transition={springConfig}
-                className="flex items-center gap-1.5 pr-2 sm:pr-3 border-r border-[#D8D8D5] shrink-0"
+                className="flex items-center pl-1 pr-2.5 sm:pr-3.5 border-r border-[#D8D8D5] shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
-                <span className="font-semibold tracking-tight text-[#111111] whitespace-nowrap">
-                  TopForADay
+                <span className="font-sans text-[13px] sm:text-sm font-semibold tracking-[-0.02em] text-[#111111] whitespace-nowrap">
+                  Topforaday
                 </span>
               </motion.a>
 

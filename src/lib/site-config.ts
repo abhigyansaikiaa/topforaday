@@ -1,5 +1,5 @@
 export const SITE_CONFIG = {
-  brandName: "TopForADay",
+  brandName: "Top for a day",
   tagline: "One homepage spotlight, one product, every day.",
   // Configure via NEXT_PUBLIC_CONTACT_EMAIL in .env.local
   contactEmail:
@@ -18,16 +18,16 @@ export function getMailtoHref(type: "get_started" | "request_demo"): string {
     process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@topforaday.example";
 
   if (type === "get_started") {
-    const subject = encodeURIComponent("TopForADay — Getting Started");
+    const subject = encodeURIComponent("Top for a day — Getting Started");
     const body = encodeURIComponent(
-      `Hello,\n\nI would like to learn more about TopForADay.\n\nProduct:\nRole:\nLink:\n\nPlease contact me with the next steps.`
+      `Hello,\n\nI would like to learn more about Top for a day.\n\nProduct:\nRole:\nLink:\n\nPlease contact me with the next steps.`
     );
     return `mailto:${to}?subject=${subject}&body=${body}`;
   }
 
-  const subject = encodeURIComponent("TopForADay — Spotlight Inquiry");
+  const subject = encodeURIComponent("Top for a day — Spotlight Inquiry");
   const body = encodeURIComponent(
-    `Hello,\n\nWe would like to learn more about featuring on TopForADay.\n\nProduct:\nRole:\nWebsite:`
+    `Hello,\n\nWe would like to learn more about featuring on Top for a day.\n\nProduct:\nRole:\nWebsite:`
   );
   return `mailto:${to}?subject=${subject}&body=${body}`;
 }

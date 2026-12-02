@@ -21,7 +21,7 @@ const PHILOSOPHY_CARDS = [
     desc1:
       "Most discovery sites overwhelm visitors with dozens of competing launches every hour.",
     desc2:
-      "TopForADay focuses attention on one product at a time so every feature is actually read and explored.",
+      "Top for a day focuses attention on one product at a time so every feature is actually read and explored.",
     caption: "SINGLE_FOCUS_01",
   },
   {
@@ -119,7 +119,7 @@ export function WeArePanorama() {
               products.
             </h3>
             <p className="font-sans text-sm sm:text-base text-[#555555] leading-relaxed">
-              TopForADay gives one product the entire homepage spotlight each
+              Top for a day gives one product the entire homepage spotlight each
               day — no noisy feeds, no upvote manipulation, just focused
               discovery.
             </p>
@@ -137,9 +137,9 @@ export function WeArePanorama() {
                   d="M 120, 120 m -92, 0 a 92,92 0 1,1 184,0 a 92,92 0 1,1 -184,0"
                 />
               </defs>
-              <text className="fill-[#111111] font-mono text-[10.5px] tracking-[0.24em] uppercase">
+              <text className="fill-[#111111] font-mono text-[10.5px] tracking-[0.24em]">
                 <textPath href="#circle-text-path">
-                  TOPFORADAY • ONE SPOTLIGHT • TWENTY FOUR HOURS •
+                  Top for a day • ONE SPOTLIGHT • TWENTY FOUR HOURS •
                 </textPath>
               </text>
             </svg>
@@ -208,14 +208,14 @@ export function WeArePanorama() {
 
         <div className="w-full lg:w-[85vw] shrink-0 px-5 sm:px-12 py-16 lg:py-0 flex flex-col items-center justify-center border-t lg:border-t-0 lg:border-l border-[#D8D8D5]">
           <div className="max-w-3xl w-full">
-            <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#292929] mb-4">
-              SPOTLIGHT_FLOW_SCHEMATIC // TOPFORADAY
+            <div className="font-mono text-xs tracking-[0.14em] text-[#292929] mb-4">
+              SPOTLIGHT_FLOW_SCHEMATIC // Top for a day
             </div>
             <svg
               viewBox="0 0 800 220"
               fill="none"
               className="w-full h-auto border border-[#111111] bg-white p-4"
-              aria-label="TopForADay daily spotlight workflow schematic"
+              aria-label="Top for a day daily spotlight workflow schematic"
             >
               <rect x="30" y="70" width="140" height="80" stroke="#111111" strokeWidth="1.5" />
               <text x="100" y="114" textAnchor="middle" fill="#111111" fontSize="13" fontFamily="monospace">

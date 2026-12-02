@@ -16,7 +16,7 @@ const METRICS = [
   {
     key: "clickThrough" as const,
     label: "OUTBOUND VISITS",
-    desc: "Measures direct visits sent from TopForADay to featured maker websites.",
+    desc: "Measures direct visits sent from Top for a day to featured maker websites.",
   },
 ];
 

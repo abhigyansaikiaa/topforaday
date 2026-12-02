@@ -25,7 +25,7 @@ export default function PrivacyPage() {
               href="/"
               className="font-mono text-xs text-[#2563EB] hover:underline"
             >
-              ← BACK TO {SITE_CONFIG.brandName.toUpperCase()}
+              ← BACK TO {SITE_CONFIG.brandName}
             </Link>
           </div>
         </div>

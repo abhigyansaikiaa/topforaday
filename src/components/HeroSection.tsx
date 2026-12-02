@@ -13,7 +13,7 @@ const HeroBillboard3D = dynamic(() => import("./HeroBillboard3D"), {
     <div className="w-full h-[360px] sm:h-[440px] lg:h-[480px] flex items-center justify-center">
       <div className="w-72 h-48 border-2 border-[#111111] bg-white p-6 flex flex-col justify-between shadow-[10px_10px_0_#D8D8D5]">
         <span className="font-mono text-xs text-[#2563EB]">FIG. 01</span>
-        <span className="font-display text-4xl text-[#111111]">TOPFORADAY</span>
+        <span className="font-display text-4xl text-[#111111]">Top for a day</span>
       </div>
     </div>
   ),
@@ -117,7 +117,7 @@ export function HeroSection() {
       {/* Bottom Metadata & Scroll Prompt */}
       <div className="max-w-[1440px] w-full mx-auto flex flex-col sm:flex-row items-start sm:items-end justify-between gap-6 z-10 pt-4">
         <div className="font-mono text-[10px] sm:text-[11px] leading-[1.5] text-[#555555] uppercase tracking-[0.08em]">
-          <div className="text-[#111111] font-semibold">© TOPFORADAY</div>
+          <div className="text-[#111111] font-semibold normal-case">© Top for a day</div>
           <div>DAILY PRODUCT SPOTLIGHT PLATFORM</div>
           <div className="text-[#222222]">
             DISCOVERY / CURATION / SPOTLIGHT / ARCHIVE
