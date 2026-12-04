@@ -49,6 +49,17 @@ create table if not exists public.bids (
 create index if not exists bids_auction_amount_idx on public.bids (auction_id, amount_usd desc, created_at asc);
 create index if not exists bids_email_created_idx on public.bids (bidder_email, created_at desc);
 create index if not exists bids_ip_created_idx on public.bids (ip_hash, created_at desc);
+
+-- Ensure columns exist if upgrading from an earlier schema
+alter table public.bids add column if not exists card_on_file boolean not null default false;
+alter table public.bids add column if not exists stripe_customer_id text;
+alter table public.bids add column if not exists stripe_payment_method_id text;
+alter table public.bids add column if not exists stripe_checkout_session_id text;
+alter table public.bids add column if not exists payment_deadline_at timestamptz;
+alter table public.bids add column if not exists attempt_number integer not null default 0;
+alter table public.bids drop constraint if exists bids_status_check;
+alter table public.bids add constraint bids_status_check check (status in ('open', 'winning', 'won', 'lost', 'unpaid', 'held', 'refunded'));
+
 create index if not exists bids_status_deadline_idx on public.bids (status, payment_deadline_at);
 
 -- 4. Real clicks (counted once per IP hash per product per UTC day)
@@ -76,6 +87,7 @@ create table if not exists public.winners (
 );
 
 create index if not exists winners_date_idx on public.winners (date_utc desc);
+alter table public.winners add column if not exists paid_at timestamptz;
 
 -- 6. Hashed Email OTPs (server-only)
 create table if not exists public.email_otps (
@@ -104,6 +116,8 @@ create table if not exists public.cron_runs (
   created_at timestamptz not null default now()
 );
 
+alter table public.cron_runs add column if not exists payment_status text not null default 'pending';
+
 -- 8. Daily unique visitors (hashed IP + UA per UTC day)
 create table if not exists public.daily_visitors (
   id uuid primary key default gen_random_uuid(),
@@ -123,18 +137,22 @@ alter table public.email_otps enable row level security;
 alter table public.cron_runs enable row level security;
 alter table public.daily_visitors enable row level security;
 
+drop policy if exists "Public can read auctions" on public.auctions;
 create policy "Public can read auctions"
   on public.auctions for select
   using (true);
 
+drop policy if exists "Public can read winners" on public.winners;
 create policy "Public can read winners"
   on public.winners for select
   using (true);
 
+drop policy if exists "Public can read products" on public.products;
 create policy "Public can read products"
   on public.products for select
   using (true);
 
+drop policy if exists "Public can read valid active/won bids" on public.bids;
 create policy "Public can read valid active/won bids"
   on public.bids for select
   using (otp_verified = true and card_on_file = true and status in ('open', 'winning', 'won'));
