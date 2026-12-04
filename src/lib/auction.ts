@@ -71,6 +71,9 @@ export function validateBid(
   if (!handle && !domainOf(input.url.trim())) {
     errors["url"] = "Enter a valid URL or @handle.";
   }
+  if (input.pitch.trim().length < 4) {
+    errors["pitch"] = "Enter a one-line pitch.";
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
     errors["email"] = "Enter a valid email.";
   }
