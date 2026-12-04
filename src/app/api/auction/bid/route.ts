@@ -5,7 +5,6 @@ import {
   hasHtmlOrScript,
   sha256,
   validateLiveProductUrl,
-  verifyAndRefundOneDollar,
 } from "@/lib/server-auction";
 
 export async function POST(request: Request) {
@@ -17,8 +16,7 @@ export async function POST(request: Request) {
       email?: string;
       category?: string;
       amount?: number;
-      stripeCustomerId?: string;
-      stripePaymentMethodId?: string;
+      dodoCustomerId?: string;
     };
 
     const name = body?.name?.trim() ?? "";
@@ -27,8 +25,7 @@ export async function POST(request: Request) {
     const email = body?.email?.trim().toLowerCase() ?? "";
     const category = body?.category?.trim() || "Other";
     const amount = Number(body?.amount);
-    const stripeCustomerId = body?.stripeCustomerId?.trim() ?? "";
-    const stripePaymentMethodId = body?.stripePaymentMethodId?.trim() ?? "";
+    const dodoCustomerId = body?.dodoCustomerId?.trim() || null;
 
     if (
       name.length < 2 ||
@@ -62,12 +59,12 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminSupabaseClient();
-    const stripeKey = process.env.STRIPE_SECRET_KEY;
-    if (!admin || !stripeKey) {
+    const dodoKey = process.env.DODO_PAYMENTS_API_KEY;
+    if (!admin || !dodoKey) {
       return NextResponse.json(
         {
-          error: "Demo mode: live payments are not configured yet.",
-          demoMode: true,
+          error: "Live backend is not configured yet.",
+          liveMode: false,
         },
         { status: 503 }
       );
@@ -91,26 +88,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Require Stripe card on file ($0 SetupIntent + $1 instant-refunded verification)
-    if (!stripeCustomerId || !stripePaymentMethodId) {
-      return NextResponse.json(
-        { error: "Card on file is required before placing a bid." },
-        { status: 402 }
-      );
-    }
-
-    const cardCheck = await verifyAndRefundOneDollar({
-      customerId: stripeCustomerId,
-      paymentMethodId: stripePaymentMethodId,
-    });
-    if (!cardCheck.ok) {
-      return NextResponse.json(
-        { error: cardCheck.error || "Card verification failed." },
-        { status: 402 }
-      );
-    }
-
-    // 3. Rate limits: 1 bid per 10 seconds per IP, 5 bids per email per day
+    // 2. Rate limits: 1 bid per 10 seconds per IP, 5 bids per email per day
     const ipHash = sha256(getClientIp(request));
     const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString();
     const startOfDayUtc = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
@@ -143,7 +121,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Validate product URL returns HTTP 200
+    // 3. Validate product URL returns HTTP 200
     const urlCheck = await validateLiveProductUrl(url);
     if (!urlCheck.ok || !urlCheck.normalizedUrl) {
       return NextResponse.json(
@@ -152,7 +130,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Ensure today's auction is open and bid is at least $1 above current highest
+    // 4. Ensure today's auction is open and bid is at least $1 above current highest
     const todayUtc = new Date().toISOString().slice(0, 10);
     let { data: auction } = await admin
       .from("auctions")
@@ -182,7 +160,6 @@ export async function POST(request: Request) {
       .eq("auction_id", auction.id)
       .eq("status", "open")
       .eq("otp_verified", true)
-      .eq("card_on_file", true)
       .order("amount_usd", { ascending: false })
       .order("created_at", { ascending: true })
       .limit(1)
@@ -196,7 +173,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 6. Save product + free open bid (no hold; winner pays at midnight UTC)
+    // 5. Save product + free open bid (no hold; winner pays at midnight UTC via Dodo Payments)
     const { data: product, error: prodError } = await admin
       .from("products")
       .insert({
@@ -225,9 +202,8 @@ export async function POST(request: Request) {
         amount_usd: amount,
         status: "open",
         otp_verified: true,
-        card_on_file: true,
-        stripe_customer_id: stripeCustomerId,
-        stripe_payment_method_id: stripePaymentMethodId,
+        card_on_file: Boolean(dodoCustomerId),
+        dodo_customer_id: dodoCustomerId,
         ip_hash: ipHash,
       })
       .select("id, amount_usd, created_at")

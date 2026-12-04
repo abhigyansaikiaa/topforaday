@@ -59,10 +59,9 @@ export default function TermsPage() {
             2. No Money Held — Only the Winner Pays
           </h2>
           <p>
-            No bid money is held upfront and losers pay nothing. Bidders verify
-            a card on file with Stripe ($0 SetupIntent with an instant-refunded
-            $1 verification check). At midnight UTC, only the winner is billed
-            and receives a Pay Now link with a{" "}
+            No bid money is held upfront and losers pay nothing. At midnight
+            UTC, only the winner is billed via Dodo Payments and receives a Pay
+            Now link with a{" "}
             <strong className="text-foreground">1-hour deadline</strong> to
             complete payment and go live for 24 hours.
           </p>
@@ -98,9 +97,9 @@ export default function TermsPage() {
             5. Payments, Disputes &amp; Governing Law
           </h2>
           <p>
-            All payments are processed by Stripe. These terms are governed by
-            the laws of India. For billing questions, disputes, or takedown
-            requests, email{" "}
+            All payments are processed by Dodo Payments. These terms are
+            governed by the laws of India. For billing questions, disputes, or
+            takedown requests, email{" "}
             <a
               href="mailto:hello@topforaday.com"
               className="text-primary hover:underline"

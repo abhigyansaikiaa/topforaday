@@ -49,11 +49,11 @@ export default function RefundPolicyPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            2. $1 Card Verification Refunded Instantly
+            2. No Upfront Card Charge
           </h2>
           <p>
-            To prevent fake bids, Stripe runs a $0 SetupIntent with a $1 card
-            verification check that is refunded immediately and automatically.
+            Bidding is free and no money is held at bid time. Only the winning
+            bidder pays via Dodo Payments after winning at midnight UTC.
           </p>
         </section>
 

@@ -1,26 +1,26 @@
 import { NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
 
-  if (!email || !email.includes("@")) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json(
       { error: "Please enter a valid email address." },
       { status: 400 }
     );
   }
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) {
+  const admin = createAdminSupabaseClient();
+  if (!admin) {
     return NextResponse.json(
       { error: "Email subscriptions require Supabase configuration." },
       { status: 503 }
     );
   }
 
-  const { error } = await supabase
+  const { error } = await admin
     .from("subscribers")
     .upsert({ email }, { onConflict: "email", ignoreDuplicates: true });
 

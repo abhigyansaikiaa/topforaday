@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Clock, CreditCard, Send, Trophy } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -23,25 +24,26 @@ import {
 } from "@/lib/auction";
 import {
   CATEGORIES,
-  PAST_WINNERS,
-  RIVAL_NAMES,
-  SAMPLE_ACTIVITY,
-  SAMPLE_ENTRIES,
+  INITIAL_ACTIVITY,
+  INITIAL_ENTRIES,
+  INITIAL_PAST_WINNERS,
   type Activity,
 } from "./data";
 import {
   FAQ_ITEMS,
   HOMEPAGE_RULES,
   HOW_IT_WORKS_STEPS,
-  PAST_WINNERS_ARCHIVE,
+  SITE_URL,
 } from "@/lib/site-content";
 
-const RIVAL_DELAY_MS = 45_000;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+const LAUNCH_OFFER_END_UTC = Date.UTC(2026, 11, 12, 23, 59, 59);
 let clientLoadedAtMs = 0;
 
 type Toast = { id: number; text: string; tone: "ok" | "warn" };
 type PastWinner = { date: string; name: string; bid: number; clicks: number };
+
+const STEP_ICONS = [Send, Trophy, CreditCard, Clock];
 
 function utcDateKey(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -57,14 +59,15 @@ function formatUtcWinnerDate(ms: number): string {
 }
 
 export function TopForADay() {
-  const [entries, setEntries] = useState<Entry[]>(SAMPLE_ENTRIES);
-  const [activity, setActivity] = useState<Activity[]>(SAMPLE_ACTIVITY);
-  const [pastWinners, setPastWinners] = useState<PastWinner[]>(PAST_WINNERS);
+  const [entries, setEntries] = useState<Entry[]>(INITIAL_ENTRIES);
+  const [activity, setActivity] = useState<Activity[]>(INITIAL_ACTIVITY);
+  const [pastWinners, setPastWinners] =
+    useState<PastWinner[]>(INITIAL_PAST_WINNERS);
   const [liveMode, setLiveMode] = useState(false);
   const [visitorsToday, setVisitorsToday] = useState<number | null>(null);
   const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
   const [tab, setTab] = useState<"today" | "all">("today");
-  const [amountText, setAmountText] = useState("48");
+  const [amountText, setAmountText] = useState("1");
   const [url, setUrl] = useState("");
   const [category, setCategory] = useState("Other");
   const [name, setName] = useState("");
@@ -74,10 +77,12 @@ export function TopForADay() {
   const [sentOtpEmail, setSentOtpEmail] = useState<string | null>(null);
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
+  const [subEmail, setSubEmail] = useState("");
+  const [subStatus, setSubStatus] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [myEntryId, setMyEntryId] = useState<string | null>(null);
+  const [lastPlacedBid, setLastPlacedBid] = useState<number | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [rivalPending, setRivalPending] = useState(false);
 
   const subscribeClock = useCallback((onStoreChange: () => void) => {
     const id = setInterval(onStoreChange, 1000);
@@ -94,10 +99,8 @@ export function TopForADay() {
   );
   const nowMs = nowSeconds > 0 ? nowSeconds * 1000 : null;
 
-  const seqRef = useRef(100);
-  const rivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seqRef = useRef(1);
   const entriesRef = useRef(entries);
-  const myIdRef = useRef(myEntryId);
   const utcDayRef = useRef("");
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -106,8 +109,10 @@ export function TopForADay() {
   }, [entries]);
 
   useEffect(() => {
-    myIdRef.current = myEntryId;
-  }, [myEntryId]);
+    if (utcDayRef.current === "") {
+      utcDayRef.current = utcDateKey(Date.now());
+    }
+  }, []);
 
   // Sync UTC clock with Vercel server time (/api/time)
   useEffect(() => {
@@ -119,14 +124,14 @@ export function TopForADay() {
         setServerOffsetMs(data.serverNowMs - Date.now());
       })
       .catch(() => {
-        // Fallback to local UTC epoch when static
+        // Fallback to local UTC epoch when offline
       });
     return () => {
       active = false;
     };
   }, []);
 
-  // Hydrate live Supabase/Stripe auction state if backend is configured
+  // Hydrate live Supabase/Dodo auction state
   useEffect(() => {
     let active = true;
     fetch("/api/auction/state")
@@ -187,25 +192,20 @@ export function TopForADay() {
         }
       })
       .catch(() => {
-        // Stay in demo mode when static/unconfigured
+        // Keep clean empty state when backend is unavailable
       });
     return () => {
       active = false;
     };
   }, []);
 
-  // Initialize UTC day key for midnight rollover
-  useEffect(() => {
-    if (utcDayRef.current === "") {
-      utcDayRef.current = utcDateKey(Date.now());
-    }
-  }, []);
+  const syncedNowMs = nowMs === null ? null : nowMs + serverOffsetMs;
 
   useEffect(() => {
-    if (nowMs === null) return;
-    const currentDay = utcDateKey(nowMs);
+    if (syncedNowMs === null) return;
+    const currentDay = utcDateKey(syncedNowMs);
     if (utcDayRef.current && currentDay !== utcDayRef.current) {
-      const previousDayMs = nowMs - 60_000;
+      const previousDayMs = syncedNowMs - 60_000;
       utcDayRef.current = currentDay;
       const timerId = setTimeout(() => {
         const currentRanked = rankEntries(entriesRef.current);
@@ -224,6 +224,7 @@ export function TopForADay() {
         setEntries([]);
         setActivity([]);
         setMyEntryId(null);
+        setLastPlacedBid(null);
         setAmountText("1");
         setToast({
           id: Date.now(),
@@ -235,14 +236,7 @@ export function TopForADay() {
       }, 0);
       return () => clearTimeout(timerId);
     }
-  }, [nowMs]);
-
-  useEffect(
-    () => () => {
-      if (rivalTimer.current) clearTimeout(rivalTimer.current);
-    },
-    []
-  );
+  }, [syncedNowMs]);
 
   useEffect(() => {
     if (!toast) return;
@@ -254,7 +248,6 @@ export function TopForADay() {
   const highest = highestBid(entries);
   const minBid = minNextBid(entries);
   const amount = Number(amountText);
-  const syncedNowMs = nowMs === null ? null : nowMs + serverOffsetMs;
   const elapsed =
     syncedNowMs === null || clientLoadedAtMs === 0
       ? 0
@@ -263,59 +256,15 @@ export function TopForADay() {
     syncedNowMs === null
       ? ""
       : formatCountdown(msUntilMidnightUTC(syncedNowMs));
-  const leaderIsMe = ranked[0]?.id === myEntryId;
+  const showLaunchOffer =
+    syncedNowMs === null ? true : syncedNowMs <= LAUNCH_OFFER_END_UTC;
+  const leaderIsMe = ranked[0]?.id === myEntryId && myEntryId !== null;
   const normalizedEmail = email.trim().toLowerCase();
   const isEmailVerified =
     verifiedEmail !== null && verifiedEmail === normalizedEmail;
 
   const stamp = () =>
     clientLoadedAtMs ? Date.now() - clientLoadedAtMs : 0;
-
-  const scheduleRival = useCallback(() => {
-    if (rivalTimer.current) return; // one pending rival at a time
-    setRivalPending(true);
-    rivalTimer.current = setTimeout(() => {
-      rivalTimer.current = null;
-      setRivalPending(false);
-      const list = entriesRef.current;
-      const mine = list.find((e) => e.id === myIdRef.current);
-      const myBid = mine?.bid ?? 0;
-      const rivalEntry = rankEntries(list).find(
-        (e) => e.id !== myIdRef.current
-      );
-      if (!rivalEntry) return;
-      const bid =
-        Math.max(myBid, highestBid(list)) + 1 + Math.floor(Math.random() * 3);
-      const bidder =
-        RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)] ?? "rival";
-      const seq = ++seqRef.current;
-      setEntries((prev) =>
-        prev.map((e) => (e.id === rivalEntry.id ? { ...e, bid, seq } : e))
-      );
-      setAmountText((t) => {
-        const nextMin = bid + 1;
-        return Number(t) < nextMin || !Number.isFinite(Number(t))
-          ? String(nextMin)
-          : t;
-      });
-      setActivity((prev) => [
-        {
-          id: `r${seq}`,
-          product: rivalEntry.name,
-          amount: bid,
-          bidder,
-          at: stamp(),
-          rival: true,
-        },
-        ...prev,
-      ]);
-      setToast({
-        id: seq,
-        tone: "warn",
-        text: `You've been outbid. ${rivalEntry.name} now leads at ${usd(bid)} (demo rival).`,
-      });
-    }, RIVAL_DELAY_MS);
-  }, []);
 
   const step = (d: number) => {
     const cur = Number.isFinite(amount) ? amount : minBid;
@@ -339,8 +288,7 @@ export function TopForADay() {
       )
     );
     if (typeof navigator !== "undefined" && navigator.sendBeacon) {
-      const payload = JSON.stringify({ entryId });
-      navigator.sendBeacon("/api/auction/click", payload);
+      navigator.sendBeacon("/api/auction/click", JSON.stringify({ entryId }));
     }
   };
 
@@ -365,25 +313,25 @@ export function TopForADay() {
         body: JSON.stringify({ email: cleanEmail }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { demoMode?: boolean };
         setSentOtpEmail(cleanEmail);
         setToast({
           id: Date.now(),
           tone: "ok",
-          text: data.demoMode
-            ? `Demo mode: enter any 6-digit code for ${cleanEmail} (Resend key not set).`
-            : `6-digit verification code sent to ${cleanEmail}.`,
+          text: `6-digit verification code sent to ${cleanEmail}.`,
         });
       } else {
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
         setErrors((prev) => ({
           ...prev,
-          email: "Unable to send verification code. Please try again.",
+          email: errData.error || "Unable to send verification code.",
         }));
       }
     } catch {
       setErrors((prev) => ({
         ...prev,
-        email: "Email OTP service unavailable in offline/demo mode.",
+        email: "Email OTP service unavailable.",
       }));
     } finally {
       setOtpSending(false);
@@ -441,20 +389,55 @@ export function TopForADay() {
         });
         const bidData = (await bidRes.json()) as {
           error?: string;
-          paymentIntentId?: string;
+          productId?: string;
+          amount?: number;
         };
         if (!bidRes.ok) {
           setErrors({ amount: bidData.error || "Unable to place bid." });
           return;
         }
+        const key = url.trim().startsWith("@")
+          ? url.trim().toLowerCase()
+          : domainOf(url.trim());
+        const newId = bidData.productId || `bid-${Date.now()}`;
+        const seq = ++seqRef.current;
+        setEntries((prev) => [
+          ...prev,
+          {
+            id: newId,
+            name: name.trim(),
+            tagline: pitch.trim(),
+            description: pitch.trim(),
+            category,
+            domain: key ?? url.trim(),
+            url: `/go/${newId}`,
+            listed: "just now",
+            clicks: 0,
+            bid: amount,
+            seq,
+            mine: true,
+          },
+        ]);
+        setMyEntryId(newId);
+        setLastPlacedBid(amount);
+        setAmountText(String(amount + 1));
+        setActivity((prev) => [
+          {
+            id: `u${seq}`,
+            product: name.trim(),
+            amount,
+            bidder: name.trim(),
+            at: stamp(),
+          },
+          ...prev,
+        ]);
         setToast({
-          id: Date.now(),
+          id: seq,
           tone: "ok",
-          text: `Payment hold created (${bidData.paymentIntentId}). Bid will appear once confirmed.`,
+          text: `Bid placed. ${name.trim()} leads at ${usd(amount)}.`,
         });
       } catch {
         setErrors({ amount: "Network error placing bid." });
-        return;
       }
       return;
     }
@@ -463,46 +446,37 @@ export function TopForADay() {
       ? url.trim().toLowerCase()
       : domainOf(url.trim());
     const seq = ++seqRef.current;
-    const existing = entries.find(
-      (e) =>
-        e.id === myEntryId ||
-        (key && e.domain === key) ||
-        e.name.toLowerCase() === name.trim().toLowerCase()
-    );
-    let id: string;
-    if (existing) {
-      id = existing.id;
-      setEntries((prev) =>
-        prev.map((e) =>
-          e.id === id ? { ...e, bid: amount, seq, mine: true } : e
-        )
-      );
-    } else {
-      id = `mine-${seq}`;
-      setEntries((prev) => [
-        ...prev,
-        {
-          id,
-          name: name.trim(),
-          tagline: pitch.trim() || "New submission",
-          description: pitch.trim() || "Submitted today.",
-          category,
-          domain: key ?? url.trim(),
-          url: url.trim().startsWith("@")
-            ? `https://x.com/${url.trim().slice(1)}`
-            : `https://${key}`,
-          listed: "just now",
-          clicks: 0,
-          bid: amount,
-          seq,
-          mine: true,
-        },
-      ]);
-    }
+    const id = `mine-${seq}`;
+    setEntries((prev) => [
+      ...prev,
+      {
+        id,
+        name: name.trim(),
+        tagline: pitch.trim(),
+        description: pitch.trim(),
+        category,
+        domain: key ?? url.trim(),
+        url: url.trim().startsWith("@")
+          ? `https://x.com/${url.trim().slice(1)}`
+          : `https://${key}`,
+        listed: "just now",
+        clicks: 0,
+        bid: amount,
+        seq,
+        mine: true,
+      },
+    ]);
     setMyEntryId(id);
+    setLastPlacedBid(amount);
     setAmountText(String(amount + 1));
     setActivity((prev) => [
-      { id: `u${seq}`, product: name.trim(), amount, bidder: "you", at: stamp() },
+      {
+        id: `u${seq}`,
+        product: name.trim(),
+        amount,
+        bidder: name.trim(),
+        at: stamp(),
+      },
       ...prev,
     ]);
     setToast({
@@ -510,13 +484,42 @@ export function TopForADay() {
       tone: "ok",
       text: `Bid placed. ${name.trim()} leads at ${usd(amount)}.`,
     });
-    scheduleRival();
+  };
+
+  const subscribeInbox = async (ev: FormEvent) => {
+    ev.preventDefault();
+    const clean = subEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      setSubStatus("Enter a valid email address.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: clean }),
+      });
+      if (res.ok) {
+        setSubEmail("");
+        setSubStatus("Subscribed. One email a day, no spam.");
+      } else {
+        setSubStatus("Could not subscribe right now.");
+      }
+    } catch {
+      setSubStatus("Could not subscribe right now.");
+    }
   };
 
   const field =
     "h-11 w-full rounded-full border border-input bg-card px-4 text-[15px] outline-hidden placeholder:text-muted-foreground focus-visible:border-ring";
   const err = (k: string) =>
-    errors[k] && <p className="mt-1 px-4 text-xs text-destructive">{errors[k]}</p>;
+    errors[k] && (
+      <p className="mt-1 px-4 text-xs text-destructive">{errors[k]}</p>
+    );
+
+  const shareText = lastPlacedBid
+    ? `I just bid ${usd(lastPlacedBid)} for the Top for a day homepage. Outbid me if you can. ${SITE_URL}/`
+    : "";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -536,9 +539,9 @@ export function TopForADay() {
           )}
         </div>
         <nav className="flex items-center gap-3 text-xs font-medium text-muted-foreground sm:gap-6 sm:text-sm">
-          <a href="#rules" className="hover:text-foreground">
+          <Link href="/rules" className="hover:text-foreground">
             Rules
-          </a>
+          </Link>
           <a href="#past-winners" className="hover:text-foreground">
             Past winners
           </a>
@@ -615,10 +618,26 @@ export function TopForADay() {
               </button>
             </span>
           </div>
+
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Current highest bid:{" "}
-            <span className="font-medium text-foreground">{usd(highest)}</span>
-            <span className="mx-1.5">·</span>Minimum next bid:{" "}
+            One homepage, one winner, every day. Bidding is free, no money
+            held, only the winner pays.
+          </p>
+
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            {entries.length > 0 && (
+              <>
+                <span className="font-medium text-foreground">
+                  {entries.length} {entries.length === 1 ? "bid" : "bids"} today
+                </span>
+                <span className="mx-1.5">·</span>
+                <span className="font-medium text-foreground">
+                  {usd(highest)} highest
+                </span>
+                <span className="mx-1.5">·</span>
+              </>
+            )}
+            Minimum next bid:{" "}
             <span className="font-medium text-foreground">{usd(minBid)}</span>
             <span className="mx-1.5">·</span>Ends in{" "}
             <span
@@ -631,6 +650,8 @@ export function TopForADay() {
           </p>
           <p className="mt-0.5 text-center text-[11px] text-muted-foreground">
             Ends at midnight UTC, 00:00 UTC
+            {showLaunchOffer &&
+              " · First 7 days: 5 Dec to 12 Dec 2026 ($1 minimum only, no reserve)"}
           </p>
           <p className="mt-1 text-center text-xs text-muted-foreground">
             {[10, 25, 50].map((n) => (
@@ -655,7 +676,6 @@ export function TopForADay() {
             noValidate
             className="mx-auto mt-6 max-w-[56rem] space-y-3"
           >
-            {/* 1. Product name, 2. Product URL */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <input
@@ -681,13 +701,12 @@ export function TopForADay() {
               </div>
             </div>
 
-            {/* 3. One-line pitch */}
             <div>
               <input
                 aria-label="One-line pitch"
                 required
                 placeholder="One-line pitch"
-                maxLength={90}
+                maxLength={140}
                 value={pitch}
                 onChange={(e) => setPitch(e.target.value)}
                 className={field}
@@ -695,7 +714,6 @@ export function TopForADay() {
               {err("pitch")}
             </div>
 
-            {/* 4. Your email + OTP verification, Category, Place bid */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="min-w-0 sm:flex-[1.5]">
                 <div className="flex gap-2">
@@ -707,7 +725,9 @@ export function TopForADay() {
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      if (verifiedEmail !== e.target.value.trim().toLowerCase()) {
+                      if (
+                        verifiedEmail !== e.target.value.trim().toLowerCase()
+                      ) {
                         setVerifiedEmail(null);
                       }
                     }}
@@ -768,25 +788,31 @@ export function TopForADay() {
             </div>
 
             <p className="px-4 text-xs text-muted-foreground">
-              Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD. You only
-              pay if you win at midnight UTC. Losers pay nothing.
-              {!liveMode && " Demo mode, no real payments."}
+              You only pay if you win at midnight UTC. Losers pay nothing. No
+              card charge at bid time.
             </p>
           </form>
 
-          <p className="mx-auto mt-4 max-w-[56rem] px-4 text-center text-xs text-muted-foreground">
-            Top for a day is a daily auction for indie products. One product
-            wins the homepage for 24 hours. Bidding is free, no money held.
-            Highest bid at midnight UTC wins, only the winner pays.
-          </p>
-
           {myEntryId && (
-            <p className="mt-3 text-center text-xs text-muted-foreground">
-              {leaderIsMe
-                ? `You are #1 at ${usd(ranked[0]?.bid ?? 0)}. You will pay ${usd(ranked[0]?.bid ?? 0)} at midnight if you stay #1.`
-                : "You've been outbid. You pay nothing."}
-              {rivalPending && " A simulated rival may bid within 45 seconds."}
-            </p>
+            <div className="mt-3 text-center text-xs text-muted-foreground space-y-2">
+              <p>
+                {leaderIsMe
+                  ? `You are #1 at ${usd(ranked[0]?.bid ?? 0)}. You will pay ${usd(ranked[0]?.bid ?? 0)} at midnight if you stay #1.`
+                  : "You've been outbid. You pay nothing."}
+              </p>
+              {lastPlacedBid !== null && (
+                <p>
+                  <a
+                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                  >
+                    Share your bid on X
+                  </a>
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -800,12 +826,12 @@ export function TopForADay() {
                 <span className="size-1.5 rounded-full bg-primary" />
                 {tab === "today" ? "Today's ranking" : "All-time winners"}
               </h2>
-              <a
-                href="#ranking-h"
+              <Link
+                href="/past-winners"
                 className="text-xs text-primary hover:underline"
               >
                 See all ›
-              </a>
+              </Link>
             </div>
             {tab === "today" ? (
               ranked.length > 0 ? (
@@ -823,14 +849,13 @@ export function TopForADay() {
                     ))}
                   </ol>
                   <p className="mt-3 px-1 text-xs text-muted-foreground">
-                    {liveMode ? "" : "Demonstration data. "}The #1 entry is the
-                    current leader, not the winner — the top bid at 00:00 UTC
-                    takes the single homepage spot for 24 hours.
+                    The #1 entry is the current leader — the top valid bid at
+                    00:00 UTC takes the single homepage spot for 24 hours.
                   </p>
                 </>
               ) : (
-                <p className="px-1 py-6 text-sm text-muted-foreground">
-                  No bids yet today. Minimum starting bid is $1.
+                <p className="rounded-xl border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
+                  No bids yet today. Be the first. Bid $1 to take #1.
                 </p>
               )
             ) : (
@@ -847,29 +872,33 @@ export function TopForADay() {
                 <span className="size-1.5 rounded-full bg-primary" />
                 Latest activity
               </h2>
-              {!liveMode && (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Demo activity
+              {activity.length > 0 ? (
+                <ul
+                  className="mt-3 flex flex-col gap-2.5"
+                  data-testid="activity"
+                >
+                  {activity.slice(0, 8).map((a) => (
+                    <li key={a.id} className="text-[13px] leading-snug">
+                      <span className="font-medium">{a.bidder}</span>
+                      <span className="text-muted-foreground"> bid </span>
+                      <span className="font-medium text-primary">
+                        {usd(a.amount)}
+                      </span>
+                      <span className="text-muted-foreground"> on </span>
+                      <span className="font-medium">{a.product}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {timeAgo(elapsed - a.at)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  No activity yet today. Your bid will show here.
                 </p>
               )}
-              <ul className="mt-3 flex flex-col gap-2.5" data-testid="activity">
-                {activity.slice(0, 8).map((a) => (
-                  <li key={a.id} className="text-[13px] leading-snug">
-                    <span className="font-medium">{a.bidder}</span>
-                    <span className="text-muted-foreground"> bid </span>
-                    <span className="font-medium text-primary">
-                      {usd(a.amount)}
-                    </span>
-                    <span className="text-muted-foreground"> on </span>
-                    <span className="font-medium">{a.product}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {timeAgo(elapsed - a.at)}
-                      {a.rival ? " · simulated" : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
             </section>
+
             <section
               id="past-winners"
               aria-labelledby="past-h"
@@ -883,6 +912,36 @@ export function TopForADay() {
                 Past winners
               </h2>
               <ArchiveList winners={pastWinners} compact />
+
+              <form onSubmit={subscribeInbox} className="mt-6 space-y-2">
+                <p className="text-xs font-medium text-foreground">
+                  Get tomorrow&apos;s winner in your inbox.
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Enter email, no spam, one email a day.
+                </p>
+                <div className="flex gap-1.5">
+                  <input
+                    type="email"
+                    aria-label="Daily winner email"
+                    placeholder="you@domain.com"
+                    value={subEmail}
+                    onChange={(e) => setSubEmail(e.target.value)}
+                    className="h-9 min-w-0 flex-1 rounded-full border border-input bg-card px-3 text-xs outline-hidden focus-visible:border-ring"
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 shrink-0 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/85 cursor-pointer"
+                  >
+                    Join
+                  </button>
+                </div>
+                {subStatus && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {subStatus}
+                  </p>
+                )}
+              </form>
             </section>
           </aside>
         </div>
@@ -896,13 +955,21 @@ export function TopForADay() {
             <h2 id="how-h" className="text-[15px] font-medium text-foreground">
               How it works
             </h2>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
-              {HOW_IT_WORKS_STEPS.map((s) => (
-                <li key={s.step}>
-                  <strong className="text-foreground">{s.title}:</strong>{" "}
-                  {s.text}
-                </li>
-              ))}
+            <ol className="mt-3 space-y-2.5 text-xs text-muted-foreground">
+              {HOW_IT_WORKS_STEPS.map((s, idx) => {
+                const Icon = STEP_ICONS[idx] || Send;
+                return (
+                  <li key={s.step} className="flex items-start gap-2.5">
+                    <Icon className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                    <span>
+                      <strong className="text-foreground">
+                        {s.step}. {s.title}
+                      </strong>{" "}
+                      {s.text}
+                    </span>
+                  </li>
+                );
+              })}
             </ol>
           </div>
           <div id="rules" className="scroll-mt-6">
@@ -959,7 +1026,10 @@ export function TopForADay() {
             </p>
             <p className="mt-1">
               One homepage. One winner. Every day. Ends at midnight UTC:{" "}
-              <span className="font-mono text-foreground" suppressHydrationWarning>
+              <span
+                className="font-mono text-foreground"
+                suppressHydrationWarning
+              >
                 {countdown}
               </span>
             </p>
@@ -1135,42 +1205,48 @@ function ArchiveList({
   winners: PastWinner[];
   compact?: boolean;
 }) {
+  if (winners.length === 0) {
+    return (
+      <p className="mt-3 text-xs text-muted-foreground">
+        First winner coming soon. Win the first auction and your product will
+        be here.
+      </p>
+    );
+  }
+
   return (
     <ul className={compact ? "mt-3 flex flex-col" : "flex flex-col"}>
-      {winners.slice(0, 3).map((w) => {
-        const match = PAST_WINNERS_ARCHIVE.find((a) => a.name === w.name);
-        return (
-          <li
-            key={w.date + w.name}
-            className={`border-b border-border ${compact ? "py-2" : "px-4 py-4"}`}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <h3
-                className={`min-w-0 truncate font-medium ${
-                  compact ? "text-[13px]" : "text-base"
-                }`}
+      {winners.slice(0, 3).map((w) => (
+        <li
+          key={w.date + w.name}
+          className={`border-b border-border ${compact ? "py-2" : "px-4 py-4"}`}
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h3
+              className={`min-w-0 truncate font-medium ${
+                compact ? "text-[13px]" : "text-base"
+              }`}
+            >
+              <Link
+                href={`/past-winners/${w.date}`}
+                className="hover:text-primary hover:underline"
               >
-                <Link
-                  href={match ? `/past-winners/${match.slug}` : "/past-winners"}
-                  className="hover:text-primary hover:underline"
-                >
-                  {w.name}
-                </Link>
-              </h3>
-              <span
-                className={`shrink-0 font-semibold text-primary ${
-                  compact ? "text-[13px]" : "text-base"
-                }`}
-              >
-                {usd(w.bid)}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {w.date} · {w.clicks.toLocaleString("en-US")} clicks
-            </p>
-          </li>
-        );
-      })}
+                {w.name}
+              </Link>
+            </h3>
+            <span
+              className={`shrink-0 font-semibold text-primary ${
+                compact ? "text-[13px]" : "text-base"
+              }`}
+            >
+              {usd(w.bid)}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {w.date} · {w.clicks.toLocaleString("en-US")} clicks
+          </p>
+        </li>
+      ))}
     </ul>
   );
 }

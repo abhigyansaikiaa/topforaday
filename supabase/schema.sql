@@ -52,9 +52,9 @@ create index if not exists bids_ip_created_idx on public.bids (ip_hash, created_
 
 -- Ensure columns exist if upgrading from an earlier schema
 alter table public.bids add column if not exists card_on_file boolean not null default false;
-alter table public.bids add column if not exists stripe_customer_id text;
-alter table public.bids add column if not exists stripe_payment_method_id text;
-alter table public.bids add column if not exists stripe_checkout_session_id text;
+alter table public.bids add column if not exists dodo_customer_id text;
+alter table public.bids add column if not exists dodo_payment_id text;
+alter table public.bids add column if not exists dodo_checkout_session_id text;
 alter table public.bids add column if not exists payment_deadline_at timestamptz;
 alter table public.bids add column if not exists attempt_number integer not null default 0;
 alter table public.bids drop constraint if exists bids_status_check;

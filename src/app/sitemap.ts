@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
-import { PAST_WINNERS_ARCHIVE, SITE_URL } from "@/lib/site-content";
+import { SITE_URL } from "@/lib/site-content";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date("2026-12-05T00:00:00.000Z");
 
-  const staticRoutes: MetadataRoute.Sitemap = [
+  return [
     {
       url: `${SITE_URL}/`,
       lastModified: now,
@@ -60,13 +60,4 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.4,
     },
   ];
-
-  const archiveRoutes: MetadataRoute.Sitemap = PAST_WINNERS_ARCHIVE.map((w) => ({
-    url: `${SITE_URL}/past-winners/${w.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
-  }));
-
-  return [...staticRoutes, ...archiveRoutes];
 }

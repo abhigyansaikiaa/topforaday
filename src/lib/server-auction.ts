@@ -125,222 +125,128 @@ export async function sendResendEmail(params: {
   return { ok: true };
 }
 
-/**
- * Create a Stripe Customer + SetupIntent ($0 card-on-file) for a verified bidder.
- */
-export async function createStripeCardSetup(email: string): Promise<{
-  ok: boolean;
-  customerId?: string;
-  setupIntentId?: string;
-  clientSecret?: string;
-  error?: string;
-}> {
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-  if (!stripeKey) {
-    return { ok: false, error: "STRIPE_SECRET_KEY is not configured." };
-  }
-
-  // 1. Create Customer
-  const custRes = await fetch("https://api.stripe.com/v1/customers", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({ email }).toString(),
-  });
-  const custData = (await custRes.json()) as {
-    id?: string;
-    error?: { message?: string };
-  };
-  if (!custRes.ok || !custData.id) {
-    return {
-      ok: false,
-      error: custData.error?.message || "Failed to create Stripe customer.",
-    };
-  }
-
-  // 2. Create SetupIntent ($0 hold, card on file)
-  const siRes = await fetch("https://api.stripe.com/v1/setup_intents", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      customer: custData.id,
-      "payment_method_types[]": "card",
-      usage: "off_session",
-      "metadata[email]": email,
-    }).toString(),
-  });
-  const siData = (await siRes.json()) as {
-    id?: string;
-    client_secret?: string;
-    error?: { message?: string };
-  };
-  if (!siRes.ok || !siData.id || !siData.client_secret) {
-    return {
-      ok: false,
-      error: siData.error?.message || "Failed to create SetupIntent.",
-    };
-  }
-
-  return {
-    ok: true,
-    customerId: custData.id,
-    setupIntentId: siData.id,
-    clientSecret: siData.client_secret,
-  };
+function getDodoBaseUrl(): string {
+  return process.env.DODO_PAYMENTS_ENV === "live_mode"
+    ? "https://live.dodopayments.com"
+    : "https://test.dodopayments.com";
 }
 
 /**
- * Perform a $1 card verification charge and immediately refund it in full.
+ * Create a Dodo Payments Checkout Session for the winning bid (1-hour Pay Now deadline).
  */
-export async function verifyAndRefundOneDollar(params: {
-  customerId: string;
-  paymentMethodId: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-  if (!stripeKey) return { ok: false, error: "STRIPE_SECRET_KEY missing" };
-
-  const piRes = await fetch("https://api.stripe.com/v1/payment_intents", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      amount: "100",
-      currency: "usd",
-      customer: params.customerId,
-      payment_method: params.paymentMethodId,
-      confirm: "true",
-      off_session: "true",
-      description: "Top for a day $1 card verification (refunded immediately)",
-    }).toString(),
-  });
-  const piData = (await piRes.json()) as {
-    id?: string;
-    status?: string;
-    error?: { message?: string };
-  };
-  if (!piRes.ok || !piData.id) {
-    return {
-      ok: false,
-      error: piData.error?.message || "$1 card verification failed.",
-    };
-  }
-
-  // Immediately refund the $1 verification charge
-  await fetch("https://api.stripe.com/v1/refunds", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({ payment_intent: piData.id }).toString(),
-  });
-
-  return { ok: true };
-}
-
-/**
- * Create a Stripe Checkout Session for the winning bid (1-hour Pay Now deadline).
- */
-export async function createWinnerCheckoutSession(params: {
+export async function createDodoWinnerCheckout(params: {
   bidId: string;
   productId: string;
   productName: string;
   email: string;
   amountUsd: number;
-  customerId?: string | null;
 }): Promise<{
   ok: boolean;
   sessionId?: string;
   checkoutUrl?: string;
   error?: string;
 }> {
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-  if (!stripeKey) return { ok: false, error: "STRIPE_SECRET_KEY missing" };
-
-  const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://topforaday.com";
-  const expiresAtUnix = Math.floor(Date.now() / 1000) + 3600; // 1 hour
-
-  const form = new URLSearchParams({
-    mode: "payment",
-    success_url: `${siteUrl}/?paid=1&bid_id=${encodeURIComponent(params.bidId)}`,
-    cancel_url: `${siteUrl}/?paid=0`,
-    expires_at: String(expiresAtUnix),
-    "line_items[0][price_data][currency]": "usd",
-    "line_items[0][price_data][unit_amount]": String(params.amountUsd * 100),
-    "line_items[0][price_data][product_data][name]": `Top for a day — 24h Spotlight (${params.productName})`,
-    "line_items[0][quantity]": "1",
-    "metadata[bid_id]": params.bidId,
-    "metadata[product_id]": params.productId,
-    "metadata[amount_usd]": String(params.amountUsd),
-  });
-
-  if (params.customerId) {
-    form.set("customer", params.customerId);
-  } else {
-    form.set("customer_email", params.email);
-  }
-
-  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: form.toString(),
-  });
-
-  const data = (await res.json()) as {
-    id?: string;
-    url?: string;
-    error?: { message?: string };
-  };
-
-  if (!res.ok || !data.id || !data.url) {
+  const apiKey = process.env.DODO_PAYMENTS_API_KEY;
+  const productId = process.env.DODO_PAYMENTS_PRODUCT_ID;
+  if (!apiKey || !productId) {
     return {
       ok: false,
-      error: data.error?.message || "Failed to create Stripe Checkout session.",
+      error: "DODO_PAYMENTS_API_KEY or DODO_PAYMENTS_PRODUCT_ID is missing.",
     };
   }
 
-  return { ok: true, sessionId: data.id, checkoutUrl: data.url };
+  const siteUrl =
+    process.env.NEXT_PUBLIC_SITE_URL || "https://topforaday.com";
+
+  const res = await fetch(`${getDodoBaseUrl()}/checkouts`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      product_cart: [
+        {
+          product_id: productId,
+          quantity: 1,
+          amount: params.amountUsd * 100, // cents (pay-what-you-want / dynamic winner amount)
+        },
+      ],
+      customer: {
+        email: params.email,
+        name: params.productName,
+      },
+      return_url: `${siteUrl}/?paid=1&bid_id=${encodeURIComponent(params.bidId)}`,
+      metadata: {
+        bid_id: params.bidId,
+        product_id: params.productId,
+        amount_usd: String(params.amountUsd),
+      },
+    }),
+  });
+
+  const data = (await res.json()) as {
+    session_id?: string;
+    checkout_url?: string;
+    message?: string;
+  };
+
+  if (!res.ok || !data.checkout_url) {
+    return {
+      ok: false,
+      error: data.message || "Failed to create Dodo Payments checkout.",
+    };
+  }
+
+  return {
+    ok: true,
+    sessionId: data.session_id,
+    checkoutUrl: data.checkout_url,
+  };
 }
 
-export function verifyStripeSignature(
-  payload: string,
-  signatureHeader: string | null,
-  secret: string
-): boolean {
-  if (!signatureHeader) return false;
-  const parts = Object.fromEntries(
-    signatureHeader.split(",").map((kv) => {
-      const [k, v] = kv.split("=");
-      return [k?.trim(), v?.trim()];
-    })
-  );
-  const timestamp = parts["t"];
-  const sig = parts["v1"];
-  if (!timestamp || !sig) return false;
-
-  const signedPayload = `${timestamp}.${payload}`;
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(signedPayload, "utf8")
-    .digest("hex");
-
-  try {
-    return crypto.timingSafeEqual(
-      Buffer.from(expected, "hex"),
-      Buffer.from(sig, "hex")
-    );
-  } catch {
+/**
+ * Verify Dodo Payments webhook signature (Standard Webhooks HMAC-SHA256).
+ */
+export function verifyDodoWebhookSignature(params: {
+  rawBody: string;
+  webhookId: string | null;
+  webhookTimestamp: string | null;
+  webhookSignature: string | null;
+  secret: string;
+}): boolean {
+  if (
+    !params.webhookId ||
+    !params.webhookTimestamp ||
+    !params.webhookSignature ||
+    !params.secret
+  ) {
     return false;
   }
+
+  const cleanedSecret = params.secret.startsWith("whsec_")
+    ? params.secret.slice(6)
+    : params.secret;
+  const secretBytes = Buffer.from(cleanedSecret, "base64");
+  const signedContent = `${params.webhookId}.${params.webhookTimestamp}.${params.rawBody}`;
+  const expected = crypto
+    .createHmac("sha256", secretBytes)
+    .update(signedContent, "utf8")
+    .digest("base64");
+
+  const candidates = params.webhookSignature
+    .split(" ")
+    .map((part) => part.split(",")[1])
+    .filter(Boolean);
+
+  return candidates.some((sig) => {
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(expected, "utf8"),
+        Buffer.from(sig, "utf8")
+      );
+    } catch {
+      return false;
+    }
+  });
 }

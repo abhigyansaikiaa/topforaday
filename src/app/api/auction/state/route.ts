@@ -4,10 +4,10 @@ import { getClientIp, sha256 } from "@/lib/server-auction";
 
 export async function GET(request: Request) {
   const admin = createAdminSupabaseClient();
-  const stripeLive = Boolean(process.env.STRIPE_SECRET_KEY);
+  const dodoLive = Boolean(process.env.DODO_PAYMENTS_API_KEY);
   const resendLive = Boolean(process.env.RESEND_API_KEY);
 
-  if (!admin || !stripeLive || !resendLive) {
+  if (!admin || !dodoLive || !resendLive) {
     return NextResponse.json({
       liveMode: false,
       paymentsLive: false,
@@ -16,7 +16,6 @@ export async function GET(request: Request) {
 
   const todayUtc = new Date().toISOString().slice(0, 10);
 
-  // Track unique daily visitor (IP + UA hash)
   const ip = getClientIp(request);
   const ua = request.headers.get("user-agent") || "";
   const visitorHash = sha256(`${ip}:${ua}:${todayUtc}`);
@@ -27,7 +26,6 @@ export async function GET(request: Request) {
       { onConflict: "visit_date,visitor_hash", ignoreDuplicates: true }
     );
 
-  // Ensure today's auction exists
   let { data: auction } = await admin
     .from("auctions")
     .select("id, date_utc, status, total_bids")
@@ -43,7 +41,6 @@ export async function GET(request: Request) {
     auction = inserted.data;
   }
 
-  // Sort by highest amount first, earliest created_at wins ties (first come wins)
   const [{ data: openBids }, { data: winners }, { count: visitorsToday }] =
     await Promise.all([
       auction
@@ -55,7 +52,6 @@ export async function GET(request: Request) {
             .eq("auction_id", auction.id)
             .eq("status", "open")
             .eq("otp_verified", true)
-            .eq("card_on_file", true)
             .order("amount_usd", { ascending: false })
             .order("created_at", { ascending: true })
         : Promise.resolve({ data: [] }),

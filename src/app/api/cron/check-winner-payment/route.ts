@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import {
-  createWinnerCheckoutSession,
+  createDodoWinnerCheckout,
   sendResendEmail,
 } from "@/lib/server-auction";
 
@@ -14,17 +14,14 @@ export async function GET(request: Request) {
   }
 
   const admin = createAdminSupabaseClient();
-  if (!admin || !process.env.STRIPE_SECRET_KEY) {
-    return NextResponse.json({ ok: false, demoMode: true });
+  if (!admin || !process.env.DODO_PAYMENTS_API_KEY) {
+    return NextResponse.json({ ok: false, liveMode: false });
   }
 
   const nowIso = new Date().toISOString();
-  // Find any expired 'winning' bid past its 1-hour deadline
   const { data: expiredWinning } = await admin
     .from("bids")
-    .select(
-      "id, auction_id, bidder_email, amount_usd, attempt_number, products(name)"
-    )
+    .select("id, auction_id, bidder_email, amount_usd, attempt_number")
     .eq("status", "winning")
     .lt("payment_deadline_at", nowIso)
     .limit(1)
@@ -34,7 +31,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, message: "No expired winner bids." });
   }
 
-  // Mark expired winner as unpaid
   await admin
     .from("bids")
     .update({ status: "unpaid" })
@@ -42,10 +38,9 @@ export async function GET(request: Request) {
 
   const nextAttempt = (expiredWinning.attempt_number || 1) + 1;
   if (nextAttempt > 3) {
-    // Max 3 tries exhausted; remaining bidders pay nothing
     const { data: remaining } = await admin
       .from("bids")
-      .select("id, bidder_email, amount_usd")
+      .select("id, bidder_email")
       .eq("auction_id", expiredWinning.auction_id)
       .eq("status", "open");
 
@@ -58,22 +53,15 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({
-      ok: true,
-      status: "exhausted_3_tries",
-    });
+    return NextResponse.json({ ok: true, status: "exhausted_3_tries" });
   }
 
-  // Promote next highest valid bidder (#2, then #3)
   const { data: runnerUp } = await admin
     .from("bids")
-    .select(
-      "id, product_id, bidder_email, amount_usd, stripe_customer_id, products(name)"
-    )
+    .select("id, product_id, bidder_email, amount_usd, products(name)")
     .eq("auction_id", expiredWinning.auction_id)
     .eq("status", "open")
     .eq("otp_verified", true)
-    .eq("card_on_file", true)
     .order("amount_usd", { ascending: false })
     .order("created_at", { ascending: true })
     .limit(1)
@@ -88,16 +76,15 @@ export async function GET(request: Request) {
     : runnerUp.products;
   const productName = prod?.name || "Your product";
 
-  const checkout = await createWinnerCheckoutSession({
+  const checkout = await createDodoWinnerCheckout({
     bidId: runnerUp.id,
     productId: runnerUp.product_id,
     productName,
     email: runnerUp.bidder_email,
     amountUsd: runnerUp.amount_usd,
-    customerId: runnerUp.stripe_customer_id,
   });
 
-  if (!checkout.ok || !checkout.checkoutUrl || !checkout.sessionId) {
+  if (!checkout.ok || !checkout.checkoutUrl) {
     return NextResponse.json(
       { ok: false, error: checkout.error },
       { status: 502 }
@@ -109,7 +96,7 @@ export async function GET(request: Request) {
     .from("bids")
     .update({
       status: "winning",
-      stripe_checkout_session_id: checkout.sessionId,
+      dodo_checkout_session_id: checkout.sessionId || null,
       payment_deadline_at: deadlineIso,
       attempt_number: nextAttempt,
     })
@@ -118,8 +105,8 @@ export async function GET(request: Request) {
   await sendResendEmail({
     to: runnerUp.bidder_email,
     subject: `You won Top for a day — Pay $${runnerUp.amount_usd} now to go live`,
-    text: `The previous winner did not pay in time, so ${productName} is now the winner at $${runnerUp.amount_usd}.\n\nPay within 1 hour to go live:\n${checkout.checkoutUrl}`,
-    html: `<p>The previous winner did not pay in time, so <strong>${productName}</strong> is now the winner at <strong>$${runnerUp.amount_usd}</strong>.</p><p>Pay within <strong>1 hour</strong> to go live:</p><p><a href="${checkout.checkoutUrl}" style="display:inline-block;padding:12px 24px;background:#e06d3b;color:#ffffff;text-decoration:none;border-radius:9999px;font-weight:600;">Pay Now ($${runnerUp.amount_usd})</a></p>`,
+    text: `The previous winner did not pay in time, so ${productName} is now the winner at $${runnerUp.amount_usd}.\n\nPay within 1 hour via Dodo Payments to go live:\n${checkout.checkoutUrl}`,
+    html: `<p>The previous winner did not pay in time, so <strong>${productName}</strong> is now the winner at <strong>$${runnerUp.amount_usd}</strong>.</p><p>Pay within <strong>1 hour</strong> via Dodo Payments to go live:</p><p><a href="${checkout.checkoutUrl}" style="display:inline-block;padding:12px 24px;background:#e06d3b;color:#ffffff;text-decoration:none;border-radius:9999px;font-weight:600;">Pay Now ($${runnerUp.amount_usd})</a></p>`,
   });
 
   return NextResponse.json({

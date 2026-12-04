@@ -1,35 +1,39 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { verifyStripeSignature } from "@/lib/server-auction";
+import { verifyDodoWebhookSignature } from "@/lib/server-auction";
 
 export async function POST(request: Request) {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const webhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_SECRET;
   const admin = createAdminSupabaseClient();
 
   if (!webhookSecret || !admin) {
     return NextResponse.json(
-      { error: "Stripe webhook not configured" },
+      { error: "Dodo Payments webhook not configured" },
       { status: 503 }
     );
   }
 
   const rawBody = await request.text();
-  const sig = request.headers.get("stripe-signature");
+  const isValid = verifyDodoWebhookSignature({
+    rawBody,
+    webhookId: request.headers.get("webhook-id"),
+    webhookTimestamp: request.headers.get("webhook-timestamp"),
+    webhookSignature: request.headers.get("webhook-signature"),
+    secret: webhookSecret,
+  });
 
-  if (!verifyStripeSignature(rawBody, sig, webhookSecret)) {
+  if (!isValid) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
   let event: {
     type?: string;
     data?: {
-      object?: {
-        id?: string;
-        metadata?: {
-          bid_id?: string;
-          product_id?: string;
-          amount_usd?: string;
-        };
+      payment_id?: string;
+      metadata?: {
+        bid_id?: string;
+        product_id?: string;
+        amount_usd?: string;
       };
     };
   };
@@ -40,12 +44,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  // Winner completed the midnight Pay Now Checkout session
-  if (event.type === "checkout.session.completed") {
-    const session = event.data?.object;
-    const bidId = session?.metadata?.bid_id;
-    const productId = session?.metadata?.product_id;
-    const amountUsd = Number(session?.metadata?.amount_usd);
+  if (event.type === "payment.succeeded") {
+    const meta = event.data?.metadata;
+    const bidId = meta?.bid_id;
+    const productId = meta?.product_id;
+    const amountUsd = Number(meta?.amount_usd);
 
     if (bidId && productId && Number.isInteger(amountUsd)) {
       const { data: bid } = await admin
@@ -58,7 +61,10 @@ export async function POST(request: Request) {
         const nowIso = new Date().toISOString();
         await admin
           .from("bids")
-          .update({ status: "won" })
+          .update({
+            status: "won",
+            dodo_payment_id: event.data?.payment_id || null,
+          })
           .eq("id", bid.id);
 
         if (bid.auction_id) {

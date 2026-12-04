@@ -56,13 +56,12 @@ export default function PrivacyPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            2. Card on File with Stripe
+            2. Payments via Dodo Payments
           </h2>
           <p>
-            To prevent fake bids, a card is saved on file with Stripe (with an
-            instant-refunded $1 verification check). No card numbers or CVV data
-            are ever stored by us — we store only Stripe customer and payment
-            method identifiers.
+            All winner payments are processed directly by Dodo Payments. No card
+            numbers or CVV data are ever stored by us — we store only payment
+            reference identifiers.
           </p>
         </section>
 

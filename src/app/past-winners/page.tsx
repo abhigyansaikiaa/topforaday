@@ -1,15 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PAST_WINNERS_ARCHIVE, SITE_URL } from "@/lib/site-content";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { SITE_URL } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Past Winners - Top for a day",
   description:
-    "Browse the daily archive of past Top for a day winners, including winning bid amounts in USD, auction dates, domains, and verified outbound clicks.",
+    "Browse the daily archive of real Top for a day winners, including winning bid amounts in USD, auction dates, domains, and verified outbound clicks.",
   alternates: { canonical: "/past-winners" },
 };
 
-export default function PastWinnersPage() {
+export default async function PastWinnersPage() {
+  const admin = createAdminSupabaseClient();
+  const { data: rows } = admin
+    ? await admin
+        .from("winners")
+        .select(
+          "date_utc, winning_amount, clicks, products(name, url, pitch)"
+        )
+        .not("paid_at", "is", null)
+        .order("date_utc", { ascending: false })
+        .limit(50)
+    : { data: [] };
+
+  const winners = (rows || []).map((w) => {
+    const prod = Array.isArray(w.products) ? w.products[0] : w.products;
+    return {
+      slug: w.date_utc,
+      date: w.date_utc,
+      name: prod?.name || "Winner",
+      tagline: prod?.pitch || "",
+      bid: w.winning_amount,
+      clicks: w.clicks ?? 0,
+    };
+  });
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -57,42 +82,51 @@ export default function PastWinnersPage() {
           </p>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Date</th>
-                <th className="px-4 py-3 font-medium">Product</th>
-                <th className="px-4 py-3 font-medium">Winning Bid</th>
-                <th className="px-4 py-3 font-medium">Clicks</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {PAST_WINNERS_ARCHIVE.map((w) => (
-                <tr key={w.slug} className="hover:bg-muted/40">
-                  <td className="px-4 py-3 whitespace-nowrap">{w.date}</td>
-                  <td className="px-4 py-3">
-                    <h3 className="font-medium text-foreground">
-                      <Link
-                        href={`/past-winners/${w.slug}`}
-                        className="hover:text-primary hover:underline"
-                      >
-                        {w.name}
-                      </Link>
-                    </h3>
-                    <p className="text-xs text-muted-foreground">{w.tagline}</p>
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-primary">
-                    ${w.bid}
-                  </td>
-                  <td className="px-4 py-3">
-                    {w.clicks.toLocaleString("en-US")}
-                  </td>
+        {winners.length > 0 ? (
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Date</th>
+                  <th className="px-4 py-3 font-medium">Product</th>
+                  <th className="px-4 py-3 font-medium">Winning Bid</th>
+                  <th className="px-4 py-3 font-medium">Clicks</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {winners.map((w) => (
+                  <tr key={w.slug} className="hover:bg-muted/40">
+                    <td className="px-4 py-3 whitespace-nowrap">{w.date}</td>
+                    <td className="px-4 py-3">
+                      <h3 className="font-medium text-foreground">
+                        <Link
+                          href={`/past-winners/${w.slug}`}
+                          className="hover:text-primary hover:underline"
+                        >
+                          {w.name}
+                        </Link>
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        {w.tagline}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-primary">
+                      ${w.bid}
+                    </td>
+                    <td className="px-4 py-3">
+                      {w.clicks.toLocaleString("en-US")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+            First winner coming soon. Win the first auction and your product
+            will be here.
+          </div>
+        )}
       </main>
     </div>
   );

@@ -59,20 +59,6 @@ export default function HomePage() {
           },
         })),
       },
-      {
-        "@type": "Product",
-        name: "ClipNote",
-        description:
-          "Save any video moment as a note — current #1 leader on Top for a day.",
-        url: "https://clipnote.app",
-        offers: {
-          "@type": "Offer",
-          price: "47",
-          priceCurrency: "USD",
-          availability: "https://schema.org/InStock",
-          url: SITE_URL,
-        },
-      },
     ],
   };
 

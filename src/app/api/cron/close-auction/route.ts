@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import {
-  createWinnerCheckoutSession,
+  createDodoWinnerCheckout,
   sendResendEmail,
 } from "@/lib/server-auction";
 
 async function runMidnightClose() {
   const admin = createAdminSupabaseClient();
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
+  const dodoKey = process.env.DODO_PAYMENTS_API_KEY;
 
-  if (!admin || !stripeKey) {
+  if (!admin || !dodoKey) {
     return {
       ok: false,
-      demoMode: true,
       message:
-        "Midnight UTC settlement skipped: configure SUPABASE_URL, SUPABASE_SERVICE_KEY, and STRIPE_SECRET_KEY.",
+        "Midnight UTC settlement skipped: configure SUPABASE_URL, SUPABASE_SERVICE_KEY, and DODO_PAYMENTS_API_KEY.",
     };
   }
 
@@ -37,22 +36,17 @@ async function runMidnightClose() {
     return { ok: true, message: "No open auction to close." };
   }
 
-  // 1. Lock new bids
   await admin
     .from("auctions")
     .update({ status: "closed" })
     .eq("id", openAuction.id);
 
-  // 2. Sort valid bids: highest amount first, earliest created_at wins ties
   const { data: validBids } = await admin
     .from("bids")
-    .select(
-      "id, product_id, bidder_email, amount_usd, stripe_customer_id, products(name)"
-    )
+    .select("id, product_id, bidder_email, amount_usd, products(name)")
     .eq("auction_id", openAuction.id)
     .eq("status", "open")
     .eq("otp_verified", true)
-    .eq("card_on_file", true)
     .order("amount_usd", { ascending: false })
     .order("created_at", { ascending: true });
 
@@ -81,18 +75,16 @@ async function runMidnightClose() {
     : winner.products;
   const productName = winnerProd?.name || "Your product";
 
-  // 3. Create 1-hour Stripe Checkout session for winner (no hold was taken)
-  const checkout = await createWinnerCheckoutSession({
+  const checkout = await createDodoWinnerCheckout({
     bidId: winner.id,
     productId: winner.product_id,
     productName,
     email: winner.bidder_email,
     amountUsd: winner.amount_usd,
-    customerId: winner.stripe_customer_id,
   });
 
-  if (!checkout.ok || !checkout.checkoutUrl || !checkout.sessionId) {
-    throw new Error(`Checkout creation failed: ${checkout.error}`);
+  if (!checkout.ok || !checkout.checkoutUrl) {
+    throw new Error(`Dodo Checkout creation failed: ${checkout.error}`);
   }
 
   const deadlineIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -100,23 +92,20 @@ async function runMidnightClose() {
     .from("bids")
     .update({
       status: "winning",
-      stripe_checkout_session_id: checkout.sessionId,
+      dodo_checkout_session_id: checkout.sessionId || null,
       payment_deadline_at: deadlineIso,
       attempt_number: 1,
     })
     .eq("id", winner.id);
 
-  // 4. Send Pay Now email to winner with 1-hour deadline
   await sendResendEmail({
     to: winner.bidder_email,
     subject: `You won Top for a day — Pay $${winner.amount_usd} now to go live`,
-    text: `Congratulations! ${productName} won the ${openAuction.date_utc} auction at $${winner.amount_usd}.\n\nPay within 1 hour to go live on the homepage for 24 hours:\n${checkout.checkoutUrl}\n\nIf unpaid after 1 hour, the spot passes to the #2 bidder.`,
-    html: `<p>Congratulations! <strong>${productName}</strong> won the ${openAuction.date_utc} auction at <strong>$${winner.amount_usd}</strong>.</p><p>You have <strong>1 hour</strong> to complete payment and go live for 24 hours:</p><p><a href="${checkout.checkoutUrl}" style="display:inline-block;padding:12px 24px;background:#e06d3b;color:#ffffff;text-decoration:none;border-radius:9999px;font-weight:600;">Pay Now ($${winner.amount_usd})</a></p><p>If unpaid within 1 hour, the spot moves to the #2 bidder.</p>`,
+    text: `Congratulations! ${productName} won the ${openAuction.date_utc} auction at $${winner.amount_usd}.\n\nPay within 1 hour via Dodo Payments to go live on the homepage for 24 hours:\n${checkout.checkoutUrl}\n\nIf unpaid after 1 hour, the spot passes to the #2 bidder.`,
+    html: `<p>Congratulations! <strong>${productName}</strong> won the ${openAuction.date_utc} auction at <strong>$${winner.amount_usd}</strong>.</p><p>You have <strong>1 hour</strong> to complete payment via Dodo Payments and go live for 24 hours:</p><p><a href="${checkout.checkoutUrl}" style="display:inline-block;padding:12px 24px;background:#e06d3b;color:#ffffff;text-decoration:none;border-radius:9999px;font-weight:600;">Pay Now ($${winner.amount_usd})</a></p><p>If unpaid within 1 hour, the spot moves to the #2 bidder.</p>`,
   });
 
-  // 5. Mark losers & notify them they pay nothing (keep them 'lost' only if they aren't #2/#3 fallback, or keep runner-ups eligible? Keep #2/#3 as 'open' until winner pays, notify #4+ as 'lost')
-  const runnersUpCount = 2; // #2 and #3 remain eligible for 1-hour fallback (max 3 tries total)
-  const definiteLosers = losers.slice(runnersUpCount);
+  const definiteLosers = losers.slice(2);
   for (const loser of definiteLosers) {
     await admin.from("bids").update({ status: "lost" }).eq("id", loser.id);
     await sendResendEmail({
@@ -126,7 +115,6 @@ async function runMidnightClose() {
     });
   }
 
-  // 6. Open fresh auction for the new UTC day at $1 minimum
   await admin
     .from("auctions")
     .upsert(
