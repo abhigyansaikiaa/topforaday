@@ -1,8 +1,16 @@
 {
   "crons": [
     {
+      "path": "/api/cron/pre-midnight",
+      "schedule": "0 23 * * *"
+    },
+    {
       "path": "/api/cron/close-auction",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/check-winner-payment",
+      "schedule": "0 1,2,3 * * *"
     }
   ]
 }

@@ -32,50 +32,63 @@ export default function TermsPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            1. Daily Auction Format
+            1. Daily Auction &amp; Ranking
           </h2>
           <p>
             Top for a day runs a single-spot daily auction closing at{" "}
-            <strong className="text-foreground">00:00 UTC</strong> each day. The
-            minimum starting bid is $1 USD, and every subsequent bid must be at
-            least $1 USD higher than the current leading bid.
+            <strong className="text-foreground">00:00 UTC</strong> each day.
+            Bidding starts at $1 USD, and every higher bid must be at least $1
+            USD above the current highest bid. Higher bid means higher rank; if
+            two bids tie on amount, the earlier bid wins.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            2. Winner Spotlight &amp; Refunds
+            2. No Money Held — Only the Winner Pays
           </h2>
           <p>
-            The highest valid, OTP-verified bid at midnight UTC wins the
-            homepage spotlight for the following 24 hours. Losing bidders are
-            refunded in full automatically once live payments are active.
-            Winning bids are final — no refunds are issued to winners.
+            No bid money is held upfront and losers pay nothing. Bidders verify
+            a card on file with Stripe ($0 SetupIntent with an instant-refunded
+            $1 verification check). At midnight UTC, only the winner is billed
+            and receives a Pay Now link with a{" "}
+            <strong className="text-foreground">1-hour deadline</strong> to
+            complete payment and go live for 24 hours.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            3. Product &amp; Content Rules
+            3. Unpaid Winner Fallback &amp; Finality
+          </h2>
+          <p>
+            If the #1 winner does not pay within 1 hour, their bid is marked
+            unpaid and the spot moves to the #2 bidder (and #3 if needed, up to
+            3 attempts). Once a winner pays, the spotlight goes live for 24
+            hours and winning payments are final with no refunds.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-base font-medium text-foreground">
+            4. Product &amp; Content Rules
           </h2>
           <p>
             Submitted products must be real, live, and accessible at a valid
             HTTP or HTTPS URL. We strictly prohibit NSFW content, link
             shorteners, fake or placeholder products, malware, and deceptive
-            redirects. We reserve the right to remove any listing that breaks
+            redirects. We reserve the right to remove any product that breaks
             these rules.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            4. Payments &amp; Disputes
+            5. Payments &amp; Disputes
           </h2>
           <p>
-            Payments are processed securely through Stripe (or Dodo Payments
-            where applicable). Bid amounts are placed as an authorization hold
-            when submitted and captured only for the daily winner at midnight
-            UTC. For billing questions or disputes, email{" "}
+            All payments are processed by Stripe. For billing questions or
+            disputes, email{" "}
             <a
               href="mailto:hello@topforaday.com"
               className="text-primary hover:underline"

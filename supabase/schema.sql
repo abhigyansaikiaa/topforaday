@@ -1,4 +1,6 @@
 -- Top for a day — Production PostgreSQL Schema & Row Level Security (Supabase)
+-- Model: No money held upfront. Card on file via Stripe SetupIntent + $1 instant-refunded verification.
+-- Winner pays at midnight UTC via 1-hour Pay Now Checkout link; losers pay nothing.
 
 create extension if not exists "pgcrypto";
 
@@ -25,23 +27,29 @@ create table if not exists public.auctions (
   created_at timestamptz not null default now()
 );
 
--- 3. Bids (funds held via Stripe PaymentIntent until midnight UTC settlement)
+-- 3. Bids (no money held; card on file verified; winner pays at midnight UTC)
 create table if not exists public.bids (
   id uuid primary key default gen_random_uuid(),
   auction_id uuid references public.auctions(id) on delete cascade,
   product_id uuid not null references public.products(id) on delete cascade,
   bidder_email text not null,
   amount_usd integer not null check (amount_usd >= 1 and amount_usd <= 10000),
-  status text not null default 'held' check (status in ('held', 'won', 'refunded', 'lost')),
+  status text not null default 'open' check (status in ('open', 'winning', 'won', 'lost', 'unpaid')),
   otp_verified boolean not null default false,
-  stripe_payment_intent_id text unique,
+  card_on_file boolean not null default false,
+  stripe_customer_id text,
+  stripe_payment_method_id text,
+  stripe_checkout_session_id text,
+  payment_deadline_at timestamptz,
+  attempt_number integer not null default 0,
   ip_hash text,
   created_at timestamptz not null default now()
 );
 
-create index if not exists bids_auction_amount_idx on public.bids (auction_id, amount_usd desc, created_at desc);
+create index if not exists bids_auction_amount_idx on public.bids (auction_id, amount_usd desc, created_at asc);
 create index if not exists bids_email_created_idx on public.bids (bidder_email, created_at desc);
 create index if not exists bids_ip_created_idx on public.bids (ip_hash, created_at desc);
+create index if not exists bids_status_deadline_idx on public.bids (status, payment_deadline_at);
 
 -- 4. Real clicks (counted once per IP hash per product per UTC day)
 create table if not exists public.clicks (
@@ -63,6 +71,7 @@ create table if not exists public.winners (
   winning_amount integer not null,
   date_utc date not null unique,
   clicks integer not null default 0,
+  paid_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -89,7 +98,7 @@ create table if not exists public.cron_runs (
   date_utc date not null,
   winner_product_id uuid references public.products(id),
   winning_amount integer not null default 0,
-  refund_count integer not null default 0,
+  payment_status text not null default 'pending',
   status text not null check (status in ('success', 'no_bids', 'failed')),
   error_message text,
   created_at timestamptz not null default now()
@@ -126,6 +135,6 @@ create policy "Public can read products"
   on public.products for select
   using (true);
 
-create policy "Public can read held/won bids"
+create policy "Public can read valid active/won bids"
   on public.bids for select
-  using (status in ('held', 'won'));
+  using (otp_verified = true and card_on_file = true and status in ('open', 'winning', 'won'));

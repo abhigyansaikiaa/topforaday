@@ -43,7 +43,8 @@ export async function GET(request: Request) {
     auction = inserted.data;
   }
 
-  const [{ data: heldBids }, { data: winners }, { count: visitorsToday }] =
+  // Sort by highest amount first, earliest created_at wins ties (first come wins)
+  const [{ data: openBids }, { data: winners }, { count: visitorsToday }] =
     await Promise.all([
       auction
         ? admin
@@ -52,14 +53,16 @@ export async function GET(request: Request) {
               "id, amount_usd, created_at, product_id, products(id, name, url, pitch, category)"
             )
             .eq("auction_id", auction.id)
-            .eq("status", "held")
+            .eq("status", "open")
             .eq("otp_verified", true)
+            .eq("card_on_file", true)
             .order("amount_usd", { ascending: false })
-            .order("created_at", { ascending: false })
+            .order("created_at", { ascending: true })
         : Promise.resolve({ data: [] }),
       admin
         .from("winners")
-        .select("date_utc, winning_amount, clicks, products(name)")
+        .select("date_utc, winning_amount, clicks, paid_at, products(name)")
+        .not("paid_at", "is", null)
         .order("date_utc", { ascending: false })
         .limit(10),
       admin
@@ -68,8 +71,7 @@ export async function GET(request: Request) {
         .eq("visit_date", todayUtc),
     ]);
 
-  // Fetch real click counts for today's products
-  const productIds = (heldBids || [])
+  const productIds = (openBids || [])
     .map((b) => b.product_id)
     .filter(Boolean);
   const clickCounts: Record<string, number> = {};
@@ -88,7 +90,7 @@ export async function GET(request: Request) {
     paymentsLive: true,
     dateUtc: todayUtc,
     visitorsToday: visitorsToday ?? 0,
-    bids: (heldBids || []).map((b) => {
+    bids: (openBids || []).map((b) => {
       const prod = Array.isArray(b.products) ? b.products[0] : b.products;
       return {
         id: b.id,

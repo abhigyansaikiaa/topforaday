@@ -32,41 +32,43 @@ export default function PrivacyPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            1. Email Address &amp; OTP Verification
+            1. Email Storage &amp; OTP Verification
           </h2>
           <p>
-            We collect your email address when you submit a bid so we can send a
+            We store the email address you submit with your bid so we can send a
             6-digit one-time verification code (OTP) before your bid is
-            accepted, and to notify you if you win or are outbid. OTP codes are
-            stored as one-way cryptographic hashes and expire after 10 minutes.
+            accepted, and to send pre-midnight, winner Pay Now, and outbid
+            notifications. OTP codes are stored as cryptographic hashes and
+            expire after 10 minutes.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            2. Payment Data
+            2. Card on File with Stripe
           </h2>
           <p>
-            We never collect or store credit card numbers on our servers. All
-            payment holds, captures, and refunds are handled directly by Stripe
-            or Dodo Payments; we store only the payment reference ID.
+            To prevent fake bids, a card is saved on file with Stripe (with an
+            instant-refunded $1 verification check). No card numbers or CVV data
+            are ever stored by us — we store only Stripe customer and payment
+            method identifiers.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            3. Click &amp; Visitor Analytics
+            3. Click Tracking by IP Hash
           </h2>
           <p>
-            Outbound clicks on featured products and daily unique visitors are
-            counted using a one-way daily IP hash so each click is counted once
-            per IP per product per day without storing raw IP addresses.
+            Product link clicks and daily unique visitors are tracked using a
+            one-way daily IP hash so each click counts once per IP per product
+            per day without storing raw IP addresses.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            4. Data Sharing &amp; Deletion
+            4. No Selling Data &amp; Deletion Requests
           </h2>
           <p>
             We never sell your personal data. To request deletion of your email

@@ -26,9 +26,8 @@ export async function POST(request: Request) {
       object?: {
         id?: string;
         metadata?: {
+          bid_id?: string;
           product_id?: string;
-          auction_id?: string;
-          bidder_email?: string;
           amount_usd?: string;
         };
       };
@@ -41,46 +40,58 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (
-    event.type === "payment_intent.amount_capturable_updated" ||
-    event.type === "payment_intent.succeeded"
-  ) {
-    const pi = event.data?.object;
-    const meta = pi?.metadata;
-    if (
-      pi?.id &&
-      meta?.product_id &&
-      meta?.auction_id &&
-      meta?.bidder_email &&
-      meta?.amount_usd
-    ) {
-      const amountUsd = Number(meta.amount_usd);
-      if (Number.isInteger(amountUsd) && amountUsd >= 1) {
-        const { error: insertError } = await admin.from("bids").upsert(
-          {
-            auction_id: meta.auction_id,
-            product_id: meta.product_id,
-            bidder_email: meta.bidder_email,
-            amount_usd: amountUsd,
-            status: "held",
-            otp_verified: true,
-            stripe_payment_intent_id: pi.id,
-          },
-          { onConflict: "stripe_payment_intent_id" }
-        );
+  // Winner completed the midnight Pay Now Checkout session
+  if (event.type === "checkout.session.completed") {
+    const session = event.data?.object;
+    const bidId = session?.metadata?.bid_id;
+    const productId = session?.metadata?.product_id;
+    const amountUsd = Number(session?.metadata?.amount_usd);
 
-        if (!insertError) {
-          const { count } = await admin
-            .from("bids")
-            .select("id", { count: "exact", head: true })
-            .eq("auction_id", meta.auction_id)
-            .eq("status", "held");
+    if (bidId && productId && Number.isInteger(amountUsd)) {
+      const { data: bid } = await admin
+        .from("bids")
+        .select("id, auction_id, status")
+        .eq("id", bidId)
+        .maybeSingle();
 
+      if (bid && bid.status === "winning") {
+        const nowIso = new Date().toISOString();
+        await admin
+          .from("bids")
+          .update({ status: "won" })
+          .eq("id", bid.id);
+
+        if (bid.auction_id) {
           await admin
             .from("auctions")
-            .update({ total_bids: count ?? 0 })
-            .eq("id", meta.auction_id);
+            .update({ winner_bid_id: bid.id })
+            .eq("id", bid.auction_id);
         }
+
+        const { data: auction } = bid.auction_id
+          ? await admin
+              .from("auctions")
+              .select("date_utc")
+              .eq("id", bid.auction_id)
+              .maybeSingle()
+          : { data: null };
+
+        const { count: realClicks } = await admin
+          .from("clicks")
+          .select("id", { count: "exact", head: true })
+          .eq("product_id", productId);
+
+        await admin.from("winners").upsert(
+          {
+            product_id: productId,
+            winning_amount: amountUsd,
+            date_utc:
+              auction?.date_utc || new Date().toISOString().slice(0, 10),
+            clicks: realClicks ?? 0,
+            paid_at: nowIso,
+          },
+          { onConflict: "date_utc" }
+        );
       }
     }
   }

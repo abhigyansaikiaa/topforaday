@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import {
-  createStripeManualHold,
   getClientIp,
   hasHtmlOrScript,
   sha256,
   validateLiveProductUrl,
+  verifyAndRefundOneDollar,
 } from "@/lib/server-auction";
 
 export async function POST(request: Request) {
@@ -17,7 +17,8 @@ export async function POST(request: Request) {
       email?: string;
       category?: string;
       amount?: number;
-      otpId?: string;
+      stripeCustomerId?: string;
+      stripePaymentMethodId?: string;
     };
 
     const name = body?.name?.trim() ?? "";
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
     const email = body?.email?.trim().toLowerCase() ?? "";
     const category = body?.category?.trim() || "Other";
     const amount = Number(body?.amount);
+    const stripeCustomerId = body?.stripeCustomerId?.trim() ?? "";
+    const stripePaymentMethodId = body?.stripePaymentMethodId?.trim() ?? "";
 
     if (
       name.length < 2 ||
@@ -62,12 +65,15 @@ export async function POST(request: Request) {
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     if (!admin || !stripeKey) {
       return NextResponse.json(
-        { error: "Demo mode: live payments are not configured yet.", demoMode: true },
+        {
+          error: "Demo mode: live payments are not configured yet.",
+          demoMode: true,
+        },
         { status: 503 }
       );
     }
 
-    // 1. Verify OTP was completed for this email and not yet used
+    // 1. Require verified OTP
     const { data: otpRow } = await admin
       .from("email_otps")
       .select("id, verified_at, used_at, expires_at")
@@ -85,7 +91,26 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Rate limits: 1 bid per 10 seconds per IP, 5 bids per email per day
+    // 2. Require Stripe card on file ($0 SetupIntent + $1 instant-refunded verification)
+    if (!stripeCustomerId || !stripePaymentMethodId) {
+      return NextResponse.json(
+        { error: "Card on file is required before placing a bid." },
+        { status: 402 }
+      );
+    }
+
+    const cardCheck = await verifyAndRefundOneDollar({
+      customerId: stripeCustomerId,
+      paymentMethodId: stripePaymentMethodId,
+    });
+    if (!cardCheck.ok) {
+      return NextResponse.json(
+        { error: cardCheck.error || "Card verification failed." },
+        { status: 402 }
+      );
+    }
+
+    // 3. Rate limits: 1 bid per 10 seconds per IP, 5 bids per email per day
     const ipHash = sha256(getClientIp(request));
     const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString();
     const startOfDayUtc = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
@@ -118,7 +143,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Validate product URL returns HTTP 200
+    // 4. Validate product URL returns HTTP 200
     const urlCheck = await validateLiveProductUrl(url);
     if (!urlCheck.ok || !urlCheck.normalizedUrl) {
       return NextResponse.json(
@@ -127,11 +152,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Load today's open auction and check current highest bid
+    // 5. Ensure today's auction is open and bid is at least $1 above current highest
     const todayUtc = new Date().toISOString().slice(0, 10);
     let { data: auction } = await admin
       .from("auctions")
-      .select("id, status")
+      .select("id, status, total_bids")
       .eq("date_utc", todayUtc)
       .maybeSingle();
 
@@ -139,7 +164,7 @@ export async function POST(request: Request) {
       const created = await admin
         .from("auctions")
         .insert({ date_utc: todayUtc, status: "open", total_bids: 0 })
-        .select("id, status")
+        .select("id, status, total_bids")
         .single();
       auction = created.data;
     }
@@ -155,9 +180,11 @@ export async function POST(request: Request) {
       .from("bids")
       .select("amount_usd")
       .eq("auction_id", auction.id)
-      .eq("status", "held")
+      .eq("status", "open")
       .eq("otp_verified", true)
+      .eq("card_on_file", true)
       .order("amount_usd", { ascending: false })
+      .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
@@ -169,7 +196,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Insert product & create Stripe manual-capture PaymentIntent
+    // 6. Save product + free open bid (no hold; winner pays at midnight UTC)
     const { data: product, error: prodError } = await admin
       .from("products")
       .insert({
@@ -189,35 +216,51 @@ export async function POST(request: Request) {
       );
     }
 
-    const hold = await createStripeManualHold({
-      amountUsd: amount,
-      email,
-      productId: product.id,
-      auctionId: auction.id,
-      productName: name,
-    });
+    const { data: bid, error: bidError } = await admin
+      .from("bids")
+      .insert({
+        auction_id: auction.id,
+        product_id: product.id,
+        bidder_email: email,
+        amount_usd: amount,
+        status: "open",
+        otp_verified: true,
+        card_on_file: true,
+        stripe_customer_id: stripeCustomerId,
+        stripe_payment_method_id: stripePaymentMethodId,
+        ip_hash: ipHash,
+      })
+      .select("id, amount_usd, created_at")
+      .single();
 
-    if (!hold.ok || !hold.paymentIntentId || !hold.clientSecret) {
+    if (bidError || !bid) {
       return NextResponse.json(
-        { error: hold.error || "Payment hold failed." },
-        { status: 502 }
+        { error: "Failed to record bid." },
+        { status: 500 }
       );
     }
 
-    // Mark OTP as used and insert pending/lost-until-webhook bid?
-    // Per security rule "No payment, no bid": Stripe webhook inserts/activates the held bid!
-    await admin
-      .from("email_otps")
-      .update({ used_at: new Date().toISOString() })
-      .eq("id", otpRow.id);
+    await Promise.all([
+      admin
+        .from("email_otps")
+        .update({ used_at: new Date().toISOString() })
+        .eq("id", otpRow.id),
+      admin
+        .from("auctions")
+        .update({ total_bids: (auction.total_bids || 0) + 1 })
+        .eq("id", auction.id),
+    ]);
 
     return NextResponse.json({
-      paymentIntentId: hold.paymentIntentId,
-      clientSecret: hold.clientSecret,
+      ok: true,
+      bidId: bid.id,
       productId: product.id,
-      auctionId: auction.id,
+      amount: bid.amount_usd,
     });
   } catch {
-    return NextResponse.json({ error: "Invalid bid request." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid bid request." },
+      { status: 400 }
+    );
   }
 }

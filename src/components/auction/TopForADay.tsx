@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import {
@@ -31,6 +32,7 @@ import {
 
 const RIVAL_DELAY_MS = 45_000;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+let clientLoadedAtMs = 0;
 
 type Toast = { id: number; text: string; tone: "ok" | "warn" };
 type PastWinner = { date: string; name: string; bid: number; clicks: number };
@@ -69,21 +71,28 @@ export function TopForADay() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [myEntryId, setMyEntryId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [clock, setClock] = useState<{ now: number; loadedAt: number } | null>(
-    () => {
-      if (typeof window === "undefined") return null;
-      const start = Date.now();
-      return { now: start, loadedAt: start };
-    }
-  );
   const [rivalPending, setRivalPending] = useState(false);
+
+  const subscribeClock = useCallback((onStoreChange: () => void) => {
+    const id = setInterval(onStoreChange, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const nowSeconds = useSyncExternalStore(
+    subscribeClock,
+    () => {
+      if (clientLoadedAtMs === 0) clientLoadedAtMs = Date.now();
+      return Math.floor(Date.now() / 1000);
+    },
+    () => 0
+  );
+  const nowMs = nowSeconds > 0 ? nowSeconds * 1000 : null;
 
   const seqRef = useRef(100);
   const rivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entriesRef = useRef(entries);
   const myIdRef = useRef(myEntryId);
-  const loadedAtRef = useRef(clock?.loadedAt ?? 0);
-  const utcDayRef = useRef(clock ? utcDateKey(clock.now) : "");
+  const utcDayRef = useRef("");
   const formRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -162,21 +171,20 @@ export function TopForADay() {
     };
   }, []);
 
-  // Clock: drives the UTC countdown, "time ago" labels, and midnight UTC rollover.
+  // Initialize UTC day key for midnight rollover
   useEffect(() => {
-    if (loadedAtRef.current === 0) {
-      loadedAtRef.current = Date.now();
-      utcDayRef.current = utcDateKey(loadedAtRef.current);
+    if (utcDayRef.current === "") {
+      utcDayRef.current = utcDateKey(Date.now());
     }
-    const start = loadedAtRef.current;
-    const t = setInterval(() => {
-      const nowMs = Date.now();
-      setClock({ now: nowMs, loadedAt: start });
+  }, []);
 
-      const currentDay = utcDateKey(nowMs);
-      if (currentDay !== utcDayRef.current) {
-        const previousDayMs = nowMs - 60_000;
-        utcDayRef.current = currentDay;
+  useEffect(() => {
+    if (nowMs === null) return;
+    const currentDay = utcDateKey(nowMs);
+    if (utcDayRef.current && currentDay !== utcDayRef.current) {
+      const previousDayMs = nowMs - 60_000;
+      utcDayRef.current = currentDay;
+      const timerId = setTimeout(() => {
         const currentRanked = rankEntries(entriesRef.current);
         const winner = currentRanked[0];
         if (winner) {
@@ -201,10 +209,10 @@ export function TopForADay() {
             ? `Midnight UTC: ${winner.name} won at ${usd(winner.bid)}. New auction open at $1.`
             : "Midnight UTC: New daily auction open at $1.",
         });
-      }
-    }, 1000);
-    return () => clearInterval(t);
-  }, []);
+      }, 0);
+      return () => clearTimeout(timerId);
+    }
+  }, [nowMs]);
 
   useEffect(
     () => () => {
@@ -223,17 +231,17 @@ export function TopForADay() {
   const highest = highestBid(entries);
   const minBid = minNextBid(entries);
   const amount = Number(amountText);
-  const elapsed = clock === null ? 0 : clock.now - clock.loadedAt;
+  const elapsed =
+    nowMs === null || clientLoadedAtMs === 0 ? 0 : nowMs - clientLoadedAtMs;
   const countdown =
-    clock === null
-      ? "00:00:00"
-      : formatCountdown(msUntilMidnightUTC(clock.now));
+    nowMs === null ? "" : formatCountdown(msUntilMidnightUTC(nowMs));
   const leaderIsMe = ranked[0]?.id === myEntryId;
   const normalizedEmail = email.trim().toLowerCase();
   const isEmailVerified =
     verifiedEmail !== null && verifiedEmail === normalizedEmail;
 
-  const stamp = () => Date.now() - loadedAtRef.current;
+  const stamp = () =>
+    clientLoadedAtMs ? Date.now() - clientLoadedAtMs : 0;
 
   const scheduleRival = useCallback(() => {
     if (rivalTimer.current) return; // one pending rival at a time
@@ -736,17 +744,16 @@ export function TopForADay() {
 
             <p className="px-4 text-xs text-muted-foreground">
               Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD.{" "}
-              {liveMode
-                ? "You only pay if you win. Losers refunded in full."
-                : "Demo mode, no real payments. Losing bidders refunded in full, only after payments are actually live."}
+              You only pay if you win at midnight UTC. Losers pay nothing.
+              {!liveMode && " Demo mode, no real payments."}
             </p>
           </form>
 
           {myEntryId && (
             <p className="mt-3 text-center text-xs text-muted-foreground">
               {leaderIsMe
-                ? "You're the current leader."
-                : "You've been outbid."}
+                ? `You are #1 at ${usd(ranked[0]?.bid ?? 0)}. You will pay ${usd(ranked[0]?.bid ?? 0)} at midnight if you stay #1.`
+                : "You've been outbid. You pay nothing."}
               {rivalPending && " A simulated rival may bid within 45 seconds."}
             </p>
           )}
@@ -861,14 +868,24 @@ export function TopForADay() {
               <li>
                 Anyone can submit a product and bid. Minimum starting bid is $1.
               </li>
-              <li>Anyone can outbid the current leader by at least $1.</li>
               <li>
-                The auction closes at midnight UTC; the highest valid bid wins.
+                Higher bid means higher rank. Anyone can outbid you anytime,
+                free.
               </li>
-              <li>The winner gets the homepage spotlight for 24 hours.</li>
               <li>
-                Losing bidders refunded in full, only after payments are
-                actually live.
+                Auction closes at midnight UTC; highest valid bid wins (first
+                come on ties).
+              </li>
+              <li>
+                Only the winner pays at midnight UTC (1 hour to pay); losers pay
+                nothing.
+              </li>
+              <li>
+                No NSFW, link shorteners, or fake products.{" "}
+                <Link href="/terms" className="text-primary hover:underline">
+                  Read full Terms
+                </Link>
+                .
               </li>
             </ol>
           </div>
