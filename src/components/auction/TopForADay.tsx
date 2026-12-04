@@ -1,0 +1,723 @@
+"use client";
+
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  domainOf,
+  formatCountdown,
+  highestBid,
+  minNextBid,
+  msUntilMidnightUTC,
+  rankEntries,
+  timeAgo,
+  validateBid,
+  type Entry,
+} from "@/lib/auction";
+import {
+  CATEGORIES,
+  PAST_WINNERS,
+  RIVAL_NAMES,
+  SAMPLE_ACTIVITY,
+  SAMPLE_ENTRIES,
+  type Activity,
+} from "./data";
+
+const RIVAL_DELAY_MS = 45_000;
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+type Toast = { id: number; text: string; tone: "ok" | "warn" };
+
+export function TopForADay() {
+  const [entries, setEntries] = useState<Entry[]>(SAMPLE_ENTRIES);
+  const [activity, setActivity] = useState<Activity[]>(SAMPLE_ACTIVITY);
+  const [tab, setTab] = useState<"today" | "all">("today");
+  const [amountText, setAmountText] = useState("48");
+  const [url, setUrl] = useState("");
+  const [category, setCategory] = useState("Other");
+  const [name, setName] = useState("");
+  const [pitch, setPitch] = useState("");
+  const [email, setEmail] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [myEntryId, setMyEntryId] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [clock, setClock] = useState<{ now: number; loadedAt: number } | null>(
+    null
+  );
+  const [rivalPending, setRivalPending] = useState(false);
+
+  const seqRef = useRef(100);
+  const rivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const entriesRef = useRef(entries);
+  const myIdRef = useRef(myEntryId);
+  const loadedAtRef = useRef(0);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    entriesRef.current = entries;
+  }, [entries]);
+
+  useEffect(() => {
+    myIdRef.current = myEntryId;
+  }, [myEntryId]);
+
+  // Clock: drives the UTC countdown and "time ago" labels.
+  useEffect(() => {
+    const start = Date.now();
+    loadedAtRef.current = start;
+    const initId = setTimeout(() => {
+      setClock({ now: start, loadedAt: start });
+    }, 0);
+    const t = setInterval(() => {
+      setClock({ now: Date.now(), loadedAt: start });
+    }, 1000);
+    return () => {
+      clearTimeout(initId);
+      clearInterval(t);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (rivalTimer.current) clearTimeout(rivalTimer.current);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const ranked = useMemo(() => rankEntries(entries), [entries]);
+  const highest = highestBid(entries);
+  const minBid = minNextBid(entries);
+  const amount = Number(amountText);
+  const elapsed = clock === null ? 0 : clock.now - clock.loadedAt;
+  const countdown =
+    clock === null ? "--:--:--" : formatCountdown(msUntilMidnightUTC(clock.now));
+  const leaderIsMe = ranked[0]?.id === myEntryId;
+
+  const stamp = () =>
+    loadedAtRef.current ? Date.now() - loadedAtRef.current : 0;
+
+  const scheduleRival = useCallback(() => {
+    if (rivalTimer.current) return; // one pending rival at a time
+    setRivalPending(true);
+    rivalTimer.current = setTimeout(() => {
+      rivalTimer.current = null;
+      setRivalPending(false);
+      const list = entriesRef.current;
+      const mine = list.find((e) => e.id === myIdRef.current);
+      const myBid = mine?.bid ?? 0;
+      const rivalEntry = rankEntries(list).find(
+        (e) => e.id !== myIdRef.current
+      );
+      if (!rivalEntry) return;
+      const bid =
+        Math.max(myBid, highestBid(list)) + 1 + Math.floor(Math.random() * 3);
+      const bidder =
+        RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)] ?? "rival";
+      const seq = ++seqRef.current;
+      setEntries((prev) =>
+        prev.map((e) => (e.id === rivalEntry.id ? { ...e, bid, seq } : e))
+      );
+      setAmountText((t) => {
+        const nextMin = bid + 1;
+        return Number(t) < nextMin || !Number.isFinite(Number(t))
+          ? String(nextMin)
+          : t;
+      });
+      setActivity((prev) => [
+        {
+          id: `r${seq}`,
+          product: rivalEntry.name,
+          amount: bid,
+          bidder,
+          at: stamp(),
+          rival: true,
+        },
+        ...prev,
+      ]);
+      setToast({
+        id: seq,
+        tone: "warn",
+        text: `You've been outbid. ${rivalEntry.name} now leads at ${usd(bid)} (demo rival).`,
+      });
+    }, RIVAL_DELAY_MS);
+  }, []);
+
+  const step = (d: number) => {
+    const cur = Number.isFinite(amount) ? amount : minBid;
+    setAmountText(String(Math.max(minBid, Math.round(cur) + d)));
+  };
+
+  const bidOnEntry = (e: Entry) => {
+    setName(e.name);
+    setUrl(e.url);
+    setCategory(CATEGORIES.includes(e.category) ? e.category : "Other");
+    setAmountText(String(minBid));
+    setExpanded(true);
+    setErrors({});
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!expanded) {
+      setExpanded(true);
+      if (!name && url) {
+        const d = domainOf(url);
+        if (d) {
+          const base = d.split(".")[0] ?? "";
+          setName(base.charAt(0).toUpperCase() + base.slice(1));
+        }
+      }
+      return;
+    }
+    const input = { name, url, pitch, email, amount, category };
+    const errs = validateBid(input, minBid);
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    const key = url.trim().startsWith("@")
+      ? url.trim().toLowerCase()
+      : domainOf(url.trim());
+    const seq = ++seqRef.current;
+    const existing = entries.find(
+      (e) =>
+        e.id === myEntryId ||
+        (key && e.domain === key) ||
+        e.name.toLowerCase() === name.trim().toLowerCase()
+    );
+    let id: string;
+    if (existing) {
+      id = existing.id;
+      setEntries((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, bid: amount, seq, mine: true } : e))
+      );
+    } else {
+      id = `mine-${seq}`;
+      setEntries((prev) => [
+        ...prev,
+        {
+          id,
+          name: name.trim(),
+          tagline: pitch.trim() || "New submission",
+          description: pitch.trim() || "Submitted today.",
+          category,
+          domain: key ?? url.trim(),
+          url: url.trim().startsWith("@")
+            ? `https://x.com/${url.trim().slice(1)}`
+            : `https://${key}`,
+          listed: "just now",
+          clicks: 0,
+          bid: amount,
+          seq,
+          mine: true,
+        },
+      ]);
+    }
+    setMyEntryId(id);
+    setAmountText(String(amount + 1));
+    setActivity((prev) => [
+      { id: `u${seq}`, product: name.trim(), amount, bidder: "you", at: stamp() },
+      ...prev,
+    ]);
+    setToast({
+      id: seq,
+      tone: "ok",
+      text: `Bid placed. ${name.trim()} leads at ${usd(amount)}.`,
+    });
+    scheduleRival();
+  };
+
+  const field =
+    "h-11 w-full rounded-full border border-input bg-card px-4 text-[15px] outline-hidden placeholder:text-muted-foreground focus-visible:border-ring";
+  const err = (k: string) =>
+    errors[k] && <p className="mt-1 px-4 text-xs text-destructive">{errors[k]}</p>;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 pt-6 pb-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/"
+            className="shrink-0 text-[22px] font-medium tracking-[-0.04em]"
+          >
+            Top for a <span className="text-primary">day</span>
+          </Link>
+          <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground md:inline-flex">
+            <span className="size-2 rounded-full bg-live" />
+            <span className="font-semibold text-live">3 online</span> · 142
+            visitors today
+          </span>
+        </div>
+        <nav className="flex items-center gap-3 text-xs font-medium text-muted-foreground sm:gap-6 sm:text-sm">
+          <a href="#rules" className="hover:text-foreground">
+            Rules
+          </a>
+          <a href="#past-winners" className="hover:text-foreground">
+            Past winners
+          </a>
+        </nav>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl px-4 pb-16">
+        <div className="mt-6 flex justify-center">
+          <div
+            role="tablist"
+            className="inline-flex rounded-full border border-border bg-card p-1"
+          >
+            {(["all", "today"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-[15px] font-medium transition-colors cursor-pointer sm:text-base ${
+                  tab === t
+                    ? "bg-primary text-primary-foreground"
+                    : "text-primary hover:bg-muted"
+                }`}
+              >
+                {t === "today" && (
+                  <span
+                    className={`size-2 rounded-full ${
+                      tab === t ? "bg-primary-foreground" : "bg-primary"
+                    }`}
+                  />
+                )}
+                {t === "all" ? "All-time" : "Today"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div ref={formRef} className="scroll-mt-6">
+          <h1 className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[32px] leading-tight font-semibold tracking-[-0.03em] sm:text-[44px]">
+            <span>Place your bid</span>
+            <span className="inline-flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Decrease bid"
+                onClick={() => step(-1)}
+                className="grid size-6 place-items-center rounded-full bg-muted text-sm font-semibold text-primary hover:bg-secondary cursor-pointer"
+              >
+                −
+              </button>
+              <label className="inline-flex items-baseline text-primary">
+                <span>$</span>
+                <input
+                  aria-label="Amount in dollars"
+                  inputMode="numeric"
+                  value={amountText}
+                  onChange={(e) =>
+                    setAmountText(e.target.value.replace(/[^0-9]/g, ""))
+                  }
+                  style={{ width: `${Math.max(2, amountText.length) + 0.3}ch` }}
+                  className="bg-transparent font-semibold text-primary outline-hidden"
+                />
+              </label>
+              <button
+                type="button"
+                aria-label="Increase bid"
+                onClick={() => step(1)}
+                className="grid size-6 place-items-center rounded-full bg-muted text-sm font-semibold text-primary hover:bg-secondary cursor-pointer"
+              >
+                +
+              </button>
+            </span>
+          </h1>
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            Current highest bid:{" "}
+            <span className="font-medium text-foreground">{usd(highest)}</span>
+            <span className="mx-1.5">·</span>Minimum next bid:{" "}
+            <span className="font-medium text-foreground">{usd(minBid)}</span>
+            <span className="mx-1.5">·</span>Ends in{" "}
+            <span className="font-mono text-foreground" data-testid="countdown">
+              {countdown}
+            </span>
+          </p>
+          <p className="mt-1 text-center text-xs text-muted-foreground">
+            {[10, 25, 50].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setAmountText(String(minBid + n))}
+                className="mx-1.5 underline-offset-2 hover:text-foreground hover:underline cursor-pointer"
+              >
+                +${n}
+              </button>
+            ))}
+          </p>
+          {errors["amount"] && (
+            <p className="mt-1 text-center text-xs text-destructive">
+              {errors["amount"]}
+            </p>
+          )}
+
+          <form
+            onSubmit={submit}
+            noValidate
+            className="mx-auto mt-6 max-w-[56rem]"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="min-w-0 sm:flex-[2]">
+                <input
+                  aria-label="Product URL or @handle"
+                  placeholder="Your product URL or @handle"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  className={field}
+                />
+                {err("url")}
+              </div>
+              <select
+                aria-label="Category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className={`${field} text-sm sm:flex-1`}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="h-11 shrink-0 rounded-full bg-primary px-5 text-[15px] font-semibold text-primary-foreground hover:bg-primary/85 cursor-pointer"
+              >
+                {myEntryId ? "Raise my bid" : "Place bid"}
+              </button>
+            </div>
+            {expanded && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <input
+                    aria-label="Product name"
+                    placeholder="Product name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={field}
+                  />
+                  {err("name")}
+                </div>
+                <div>
+                  <input
+                    aria-label="Email"
+                    type="email"
+                    placeholder="Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={field}
+                  />
+                  {err("email")}
+                </div>
+                <div className="sm:col-span-2">
+                  <input
+                    aria-label="One-line pitch"
+                    placeholder="One-line pitch"
+                    maxLength={90}
+                    value={pitch}
+                    onChange={(e) => setPitch(e.target.value)}
+                    className={field}
+                  />
+                </div>
+                <p className="px-4 text-xs text-muted-foreground sm:col-span-2">
+                  Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD. Demo
+                  only — no payment is taken. Losing bidders are refunded in full
+                  once real payments are live.
+                </p>
+              </div>
+            )}
+          </form>
+          {myEntryId && (
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              {leaderIsMe
+                ? "You're the current leader."
+                : "You've been outbid."}
+              {rivalPending && " A simulated rival may bid within 45 seconds."}
+            </p>
+          )}
+        </div>
+
+        <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-6">
+          <section aria-labelledby="ranking-h" className="min-w-0">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2
+                id="ranking-h"
+                className="flex items-center gap-2 text-[15px] font-medium"
+              >
+                <span className="size-1.5 rounded-full bg-primary" />
+                {tab === "today" ? "Today's ranking" : "All-time winners"}
+              </h2>
+              <a
+                href="#ranking-h"
+                className="text-xs text-primary hover:underline"
+              >
+                See all ›
+              </a>
+            </div>
+            {tab === "today" ? (
+              <>
+                <ol className="flex flex-col">
+                  {ranked.map((e, i) => (
+                    <Row
+                      key={e.id}
+                      e={e}
+                      rank={i + 1}
+                      minBid={minBid}
+                      onBid={() => bidOnEntry(e)}
+                    />
+                  ))}
+                </ol>
+                <p className="mt-3 px-1 text-xs text-muted-foreground">
+                  Demonstration data. The #1 entry is the current leader, not the
+                  winner — the top bid at 00:00 UTC takes the single homepage
+                  spot for 24 hours.
+                </p>
+              </>
+            ) : (
+              <ArchiveList />
+            )}
+          </section>
+
+          <aside className="flex min-w-0 flex-col gap-8 text-sm">
+            <section aria-labelledby="activity-h">
+              <h2
+                id="activity-h"
+                className="flex items-center gap-2 text-[15px] font-medium"
+              >
+                <span className="size-1.5 rounded-full bg-primary" />
+                Latest activity
+              </h2>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Demo activity
+              </p>
+              <ul className="mt-3 flex flex-col gap-2.5" data-testid="activity">
+                {activity.slice(0, 8).map((a) => (
+                  <li key={a.id} className="text-[13px] leading-snug">
+                    <span className="font-medium">{a.bidder}</span>
+                    <span className="text-muted-foreground"> bid </span>
+                    <span className="font-medium text-primary">
+                      {usd(a.amount)}
+                    </span>
+                    <span className="text-muted-foreground"> on </span>
+                    <span className="font-medium">{a.product}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {timeAgo(elapsed - a.at)}
+                      {a.rival ? " · simulated" : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section
+              id="past-winners"
+              aria-labelledby="past-h"
+              className="scroll-mt-6"
+            >
+              <h2
+                id="past-h"
+                className="flex items-center gap-2 text-[15px] font-medium"
+              >
+                <span className="size-1.5 rounded-full bg-primary" />
+                Past winners
+              </h2>
+              <ArchiveList compact />
+            </section>
+          </aside>
+        </div>
+      </main>
+
+      <footer id="rules" className="border-t border-border">
+        <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-8 text-xs text-muted-foreground sm:grid-cols-[1fr_auto]">
+          <div>
+            <p className="text-sm font-medium text-foreground">
+              Top for a <span className="text-primary">day</span>
+            </p>
+            <p className="mt-1">One homepage. One winner. Every day.</p>
+            <ol className="mt-4 list-decimal space-y-0.5 pl-4">
+              <li>
+                Anyone can submit a product and bid. Minimum starting bid is $1.
+              </li>
+              <li>Anyone can outbid the current leader by at least $1.</li>
+              <li>
+                The auction closes at midnight UTC; the highest valid bid wins.
+              </li>
+              <li>The winner gets the homepage spotlight for 24 hours.</li>
+              <li>
+                Losing bidders are refunded in full once real payments are live.
+              </li>
+            </ol>
+          </div>
+          <nav className="flex flex-wrap gap-x-4 gap-y-1 sm:justify-end">
+            <a href="#rules" className="hover:text-foreground">
+              Rules
+            </a>
+            <a href="#rules" className="hover:text-foreground">
+              FAQ
+            </a>
+            <Link href="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
+            <a
+              href="mailto:hello@topforaday.com"
+              className="hover:text-foreground"
+            >
+              Contact
+            </a>
+            <a
+              href="https://x.com"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground"
+            >
+              X
+            </a>
+          </nav>
+        </div>
+      </footer>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-sm rounded-xl border border-border bg-card px-4 py-3 text-sm shadow-sm"
+        >
+          <span
+            className={`mr-2 inline-block size-2 rounded-full ${
+              toast.tone === "ok" ? "bg-live" : "bg-primary"
+            }`}
+          />
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Row({
+  e,
+  rank,
+  minBid,
+  onBid,
+}: {
+  e: Entry;
+  rank: number;
+  minBid: number;
+  onBid: () => void;
+}) {
+  const tint =
+    rank === 1
+      ? "bg-primary/15 rounded-2xl"
+      : rank === 2
+      ? "bg-primary/10 rounded-2xl"
+      : rank === 3
+      ? "bg-primary/5 rounded-2xl"
+      : "border-b border-border";
+  return (
+    <li
+      className={`${tint} ${rank <= 3 ? "mb-3" : ""}`}
+      data-testid="rank-row"
+    >
+      <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-3 px-3 py-4 sm:grid-cols-[3rem_3.5rem_minmax(0,1fr)] sm:px-4">
+        <span
+          className={`text-center text-lg font-semibold ${
+            rank <= 3 ? "text-primary" : "text-muted-foreground"
+          }`}
+        >
+          #{rank}
+        </span>
+        <span
+          aria-hidden
+          className="hidden size-14 place-items-center rounded-xl bg-card text-xl font-semibold text-foreground sm:grid"
+        >
+          {e.name.charAt(0)}
+        </span>
+        <div className="min-w-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 truncate text-[15px] font-medium sm:text-base">
+              {e.name} · {e.tagline}
+              {e.mine && (
+                <span className="ml-2 text-xs font-medium text-primary">
+                  you
+                </span>
+              )}
+            </p>
+            <span className="shrink-0 text-[15px] font-semibold text-primary sm:text-base">
+              {usd(e.bid)}
+            </span>
+          </div>
+          <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground sm:truncate">
+            {e.description}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{e.category}</span>·
+            <span>{e.listed}</span>·
+            <span className="text-foreground">{e.domain}</span>·
+            <span>{e.clicks.toLocaleString("en-US")} clicks</span>·
+            <a
+              href={e.url}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground"
+            >
+              see details
+            </a>
+            ·
+            <button
+              type="button"
+              onClick={onBid}
+              className="font-medium text-primary hover:underline cursor-pointer"
+            >
+              Bid {usd(minBid)}
+            </button>
+          </p>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ArchiveList({ compact }: { compact?: boolean }) {
+  return (
+    <ul className={compact ? "mt-3 flex flex-col" : "flex flex-col"}>
+      {PAST_WINNERS.map((w) => (
+        <li
+          key={w.date}
+          className={`border-b border-border ${compact ? "py-2" : "px-4 py-4"}`}
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <span
+              className={`min-w-0 truncate font-medium ${
+                compact ? "text-[13px]" : "text-base"
+              }`}
+            >
+              {w.name}
+            </span>
+            <span
+              className={`shrink-0 font-semibold text-primary ${
+                compact ? "text-[13px]" : "text-base"
+              }`}
+            >
+              {usd(w.bid)}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {w.date} · {w.clicks.toLocaleString("en-US")} clicks · sample
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
