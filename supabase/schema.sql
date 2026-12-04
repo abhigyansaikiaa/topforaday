@@ -1,52 +1,101 @@
--- IndieSpot PostgreSQL Schema & Row Level Security (Supabase)
+-- Top for a day — Production PostgreSQL Schema & Row Level Security (Supabase)
 
 create extension if not exists "pgcrypto";
 
--- 1. User profiles synced from Google OAuth
-create table if not exists public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
-  email text not null unique,
-  google_id text,
-  full_name text,
-  avatar_url text,
-  is_verified_founder boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
--- 2. Products submitted by founders
+-- 1. Submitted products
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references public.profiles(id) on delete cascade,
-  slug text not null unique,
-  name text not null,
-  website_url text not null,
-  tagline text not null,
-  description text not null,
-  category text not null,
-  logo_url text,
-  screenshot_url text,
-  founder_name text not null,
-  founder_profile_url text,
-  verification_token text not null,
-  verification_method text check (verification_method in ('dns_txt', 'meta_tag', 'manual')),
-  verification_status text not null default 'unverified'
-    check (verification_status in ('unverified', 'pending_review', 'verified', 'rejected')),
-  moderation_status text not null default 'pending'
-    check (moderation_status in ('pending', 'approved', 'rejected')),
-  moderation_notes text,
-  featured_date date,
-  clicks_count integer not null default 0,
-  impressions_count integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  name text not null check (char_length(name) between 2 and 60),
+  url text not null,
+  pitch text not null check (char_length(pitch) between 4 and 140),
+  email text not null,
+  category text not null default 'Other',
+  created_at timestamptz not null default now()
 );
 
-create index if not exists products_moderation_idx on public.products (moderation_status, created_at desc);
-create index if not exists products_featured_date_idx on public.products (featured_date desc);
-create index if not exists products_owner_idx on public.products (owner_id);
+create index if not exists products_created_at_idx on public.products (created_at desc);
 
--- 3. Daily unique visitors (hashed IP + UA per UTC day)
+-- 2. Daily auctions (1 row per UTC date)
+create table if not exists public.auctions (
+  id uuid primary key default gen_random_uuid(),
+  date_utc date not null unique default (now() at time zone 'utc')::date,
+  winner_bid_id uuid,
+  status text not null default 'open' check (status in ('open', 'closed')),
+  total_bids integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- 3. Bids (funds held via Stripe PaymentIntent until midnight UTC settlement)
+create table if not exists public.bids (
+  id uuid primary key default gen_random_uuid(),
+  auction_id uuid references public.auctions(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete cascade,
+  bidder_email text not null,
+  amount_usd integer not null check (amount_usd >= 1 and amount_usd <= 10000),
+  status text not null default 'held' check (status in ('held', 'won', 'refunded', 'lost')),
+  otp_verified boolean not null default false,
+  stripe_payment_intent_id text unique,
+  ip_hash text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists bids_auction_amount_idx on public.bids (auction_id, amount_usd desc, created_at desc);
+create index if not exists bids_email_created_idx on public.bids (bidder_email, created_at desc);
+create index if not exists bids_ip_created_idx on public.bids (ip_hash, created_at desc);
+
+-- 4. Real clicks (counted once per IP hash per product per UTC day)
+create table if not exists public.clicks (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  clicked_at timestamptz not null default now(),
+  click_date_utc date not null default (now() at time zone 'utc')::date,
+  ip_hash text not null,
+  referrer text,
+  unique (product_id, ip_hash, click_date_utc)
+);
+
+create index if not exists clicks_product_idx on public.clicks (product_id);
+
+-- 5. Daily winners archive
+create table if not exists public.winners (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  winning_amount integer not null,
+  date_utc date not null unique,
+  clicks integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists winners_date_idx on public.winners (date_utc desc);
+
+-- 6. Hashed Email OTPs (server-only)
+create table if not exists public.email_otps (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  attempts integer not null default 0,
+  locked_until timestamptz,
+  verified_at timestamptz,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists email_otps_email_created_idx on public.email_otps (email, created_at desc);
+
+-- 7. Midnight cron audit log (server-only)
+create table if not exists public.cron_runs (
+  id uuid primary key default gen_random_uuid(),
+  date_utc date not null,
+  winner_product_id uuid references public.products(id),
+  winning_amount integer not null default 0,
+  refund_count integer not null default 0,
+  status text not null check (status in ('success', 'no_bids', 'failed')),
+  error_message text,
+  created_at timestamptz not null default now()
+);
+
+-- 8. Daily unique visitors (hashed IP + UA per UTC day)
 create table if not exists public.daily_visitors (
   id uuid primary key default gen_random_uuid(),
   visit_date date not null default (now() at time zone 'utc')::date,
@@ -55,79 +104,28 @@ create table if not exists public.daily_visitors (
   unique (visit_date, visitor_hash)
 );
 
--- 4. Platform configuration / auction unlock gate
-create table if not exists public.platform_settings (
-  id integer primary key default 1 check (id = 1),
-  founder_target integer not null default 30,
-  daily_visitors_target integer not null default 5000,
-  auctions_enabled boolean not null default false,
-  updated_at timestamptz not null default now()
-);
-
-insert into public.platform_settings (id, founder_target, daily_visitors_target, auctions_enabled)
-values (1, 30, 5000, false)
-on conflict (id) do nothing;
-
--- 5. Email updates subscribers
-create table if not exists public.subscribers (
-  id uuid primary key default gen_random_uuid(),
-  email text not null unique,
-  created_at timestamptz not null default now()
-);
-
--- Row Level Security
-alter table public.profiles enable row level security;
+-- Row Level Security: only server (service key) can write; browser can only read public ranking, feed, and winners
 alter table public.products enable row level security;
+alter table public.auctions enable row level security;
+alter table public.bids enable row level security;
+alter table public.clicks enable row level security;
+alter table public.winners enable row level security;
+alter table public.email_otps enable row level security;
+alter table public.cron_runs enable row level security;
 alter table public.daily_visitors enable row level security;
-alter table public.platform_settings enable row level security;
-alter table public.subscribers enable row level security;
 
--- Profiles: users can read and update only their own profile
-create policy "Users can view own profile"
-  on public.profiles for select
-  using (auth.uid() = id);
-
-create policy "Users can update own profile"
-  on public.profiles for update
-  using (auth.uid() = id);
-
--- Products: public can read approved products; owners can read/insert/update their own
-create policy "Public can view approved products"
-  on public.products for select
-  using (moderation_status = 'approved' or auth.uid() = owner_id);
-
-create policy "Authenticated users can submit products"
-  on public.products for insert
-  with check (auth.uid() = owner_id);
-
-create policy "Owners can update their own products"
-  on public.products for update
-  using (auth.uid() = owner_id)
-  with check (auth.uid() = owner_id);
-
-create policy "Owners can delete their own products"
-  on public.products for delete
-  using (auth.uid() = owner_id);
-
--- Platform settings: public read-only
-create policy "Public can read platform settings"
-  on public.platform_settings for select
+create policy "Public can read auctions"
+  on public.auctions for select
   using (true);
 
--- Subscribers: anyone can subscribe
-create policy "Anyone can subscribe"
-  on public.subscribers for insert
-  with check (true);
+create policy "Public can read winners"
+  on public.winners for select
+  using (true);
 
--- Storage bucket for logos and screenshots
-insert into storage.buckets (id, name, public)
-values ('product-assets', 'product-assets', true)
-on conflict (id) do nothing;
+create policy "Public can read products"
+  on public.products for select
+  using (true);
 
-create policy "Public can read product assets"
-  on storage.objects for select
-  using (bucket_id = 'product-assets');
-
-create policy "Authenticated users can upload product assets"
-  on storage.objects for insert
-  with check (bucket_id = 'product-assets' and auth.role() = 'authenticated');
+create policy "Public can read held/won bids"
+  on public.bids for select
+  using (status in ('held', 'won'));

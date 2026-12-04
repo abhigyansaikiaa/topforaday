@@ -32,7 +32,7 @@ jobs:
         run: npm ci
 
       - name: Prepare static export
-        run: rm -rf src/app/api
+        run: rm -rf src/app/api src/app/go
 
       - name: Build static site
         env:

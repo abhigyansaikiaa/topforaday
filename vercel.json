@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/cron/midnight",
+      "path": "/api/cron/close-auction",
       "schedule": "0 0 * * *"
     }
   ]

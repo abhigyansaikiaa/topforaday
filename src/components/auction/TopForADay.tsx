@@ -52,6 +52,8 @@ export function TopForADay() {
   const [entries, setEntries] = useState<Entry[]>(SAMPLE_ENTRIES);
   const [activity, setActivity] = useState<Activity[]>(SAMPLE_ACTIVITY);
   const [pastWinners, setPastWinners] = useState<PastWinner[]>(PAST_WINNERS);
+  const [liveMode, setLiveMode] = useState(false);
+  const [visitorsToday, setVisitorsToday] = useState<number | null>(null);
   const [tab, setTab] = useState<"today" | "all">("today");
   const [amountText, setAmountText] = useState("48");
   const [url, setUrl] = useState("");
@@ -91,6 +93,74 @@ export function TopForADay() {
   useEffect(() => {
     myIdRef.current = myEntryId;
   }, [myEntryId]);
+
+  // Hydrate live Supabase/Stripe auction state if backend is configured
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auction/state")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !data.liveMode) return;
+        setLiveMode(true);
+        if (typeof data.visitorsToday === "number") {
+          setVisitorsToday(data.visitorsToday);
+        }
+        const liveEntries: Entry[] = (data.bids || []).map(
+          (
+            b: {
+              id: string;
+              productId: string;
+              name: string;
+              url: string;
+              pitch: string;
+              category: string;
+              amount: number;
+              clicks: number;
+              createdAt: string;
+            },
+            idx: number
+          ) => ({
+            id: b.productId || b.id,
+            name: b.name,
+            tagline: b.pitch,
+            description: b.pitch,
+            category: b.category,
+            domain: domainOf(b.url) ?? b.url,
+            url: `/go/${b.productId}`,
+            listed: "today",
+            clicks: b.clicks ?? 0,
+            bid: b.amount,
+            seq: idx + 1,
+          })
+        );
+        setEntries(liveEntries);
+        setAmountText(
+          String(
+            liveEntries.length > 0
+              ? Math.max(...liveEntries.map((e) => e.bid)) + 1
+              : 1
+          )
+        );
+        setActivity(
+          liveEntries.map((e) => ({
+            id: `live-${e.id}`,
+            product: e.name,
+            amount: e.bid,
+            bidder: e.name,
+            at: 0,
+          }))
+        );
+        if (Array.isArray(data.winners)) {
+          setPastWinners(data.winners);
+        }
+      })
+      .catch(() => {
+        // Stay in demo mode when static/unconfigured
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Clock: drives the UTC countdown, "time ago" labels, and midnight UTC rollover.
   useEffect(() => {
@@ -300,7 +370,21 @@ export function TopForADay() {
 
     if (!isEmailVerified) {
       const cleanOtp = otpInput.trim();
-      if (!sentOtpCode || sentOtpEmail !== normalizedEmail) {
+      if (liveMode) {
+        try {
+          const verifyRes = await fetch("/api/auction/verify-otp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: normalizedEmail, code: cleanOtp }),
+          });
+          if (!verifyRes.ok) {
+            const vErr = (await verifyRes.json()) as { error?: string };
+            errs["otp"] = vErr.error || "Invalid 6-digit OTP code.";
+          }
+        } catch {
+          errs["otp"] = "Could not verify OTP code.";
+        }
+      } else if (!sentOtpCode || sentOtpEmail !== normalizedEmail) {
         errs["otp"] = "Send and enter your 6-digit email OTP code.";
       } else if (cleanOtp !== sentOtpCode) {
         errs["otp"] = "Enter the valid 6-digit OTP code.";
@@ -312,6 +396,40 @@ export function TopForADay() {
 
     if (!isEmailVerified) {
       setVerifiedEmail(normalizedEmail);
+    }
+
+    if (liveMode) {
+      try {
+        const bidRes = await fetch("/api/auction/bid", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim(),
+            url: url.trim(),
+            pitch: pitch.trim(),
+            email: normalizedEmail,
+            category,
+            amount,
+          }),
+        });
+        const bidData = (await bidRes.json()) as {
+          error?: string;
+          paymentIntentId?: string;
+        };
+        if (!bidRes.ok) {
+          setErrors({ amount: bidData.error || "Unable to place bid." });
+          return;
+        }
+        setToast({
+          id: Date.now(),
+          tone: "ok",
+          text: `Payment hold created (${bidData.paymentIntentId}). Bid will appear once confirmed.`,
+        });
+      } catch {
+        setErrors({ amount: "Network error placing bid." });
+        return;
+      }
+      return;
     }
 
     const key = url.trim().startsWith("@")
@@ -383,11 +501,12 @@ export function TopForADay() {
           >
             Top for a <span className="text-primary">day</span>
           </Link>
-          <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground md:inline-flex">
-            <span className="size-2 rounded-full bg-live" />
-            <span className="font-semibold text-live">3 online</span> · 142
-            visitors today
-          </span>
+          {visitorsToday !== null && (
+            <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground md:inline-flex">
+              <span className="size-2 rounded-full bg-live" />
+              {visitorsToday.toLocaleString("en-US")} visitors today
+            </span>
+          )}
         </div>
         <nav className="flex items-center gap-3 text-xs font-medium text-muted-foreground sm:gap-6 sm:text-sm">
           <a href="#rules" className="hover:text-foreground">
@@ -616,9 +735,10 @@ export function TopForADay() {
             </div>
 
             <p className="px-4 text-xs text-muted-foreground">
-              Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD. Demo
-              mode, no real payments. Losing bidders refunded in full, only
-              after payments are actually live.
+              Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD.{" "}
+              {liveMode
+                ? "You only pay if you win. Losers refunded in full."
+                : "Demo mode, no real payments. Losing bidders refunded in full, only after payments are actually live."}
             </p>
           </form>
 
@@ -665,9 +785,9 @@ export function TopForADay() {
                     ))}
                   </ol>
                   <p className="mt-3 px-1 text-xs text-muted-foreground">
-                    Demonstration data. The #1 entry is the current leader, not
-                    the winner — the top bid at 00:00 UTC takes the single
-                    homepage spot for 24 hours.
+                    {liveMode ? "" : "Demonstration data. "}The #1 entry is the
+                    current leader, not the winner — the top bid at 00:00 UTC
+                    takes the single homepage spot for 24 hours.
                   </p>
                 </>
               ) : (
@@ -689,9 +809,11 @@ export function TopForADay() {
                 <span className="size-1.5 rounded-full bg-primary" />
                 Latest activity
               </h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Demo activity
-              </p>
+              {!liveMode && (
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Demo activity
+                </p>
+              )}
               <ul className="mt-3 flex flex-col gap-2.5" data-testid="activity">
                 {activity.slice(0, 8).map((a) => (
                   <li key={a.id} className="text-[13px] leading-snug">
@@ -754,11 +876,11 @@ export function TopForADay() {
             <a href="#rules" className="hover:text-foreground">
               Rules
             </a>
-            <a href="#rules" className="hover:text-foreground">
-              FAQ
-            </a>
             <Link href="/terms" className="hover:text-foreground">
               Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-foreground">
+              Privacy
             </Link>
             <a
               href="mailto:hello@topforaday.com"
@@ -921,7 +1043,7 @@ function ArchiveList({
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            {w.date} · {w.clicks.toLocaleString("en-US")} clicks · sample
+            {w.date} · {w.clicks.toLocaleString("en-US")} clicks
           </p>
         </li>
       ))}
