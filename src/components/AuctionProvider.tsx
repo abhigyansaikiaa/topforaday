@@ -10,6 +10,28 @@ import {
   type ReactNode,
 } from "react";
 
+export const CATEGORIES = [
+  "Agents",
+  "Productivity",
+  "Developer",
+  "Marketing",
+  "Finance",
+  "Analytics",
+  "AI",
+  "Design",
+  "Other",
+];
+
+export function domainOf(url: string): string | null {
+  try {
+    const u = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
+    if (!u.hostname.includes(".")) return null;
+    return u.hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
 export type BidOrigin = "sample" | "user" | "rival";
 export type LeaderboardTab = "all-time" | "today" | "yesterday";
 
@@ -34,6 +56,7 @@ export interface SubmitBidInput {
   productUrl: string;
   pitch: string;
   email: string;
+  category?: string;
   amount: number;
 }
 
@@ -47,6 +70,11 @@ interface AuctionContextValue {
   setBidInput: (value: string) => void;
   quickUrl: string;
   setQuickUrl: (value: string) => void;
+  formName: string;
+  setFormName: (value: string) => void;
+  formCategory: string;
+  setFormCategory: (value: string) => void;
+  prefillEntry: (entry: AuctionBid) => void;
   bids: AuctionBid[];
   yesterdayBids: AuctionBid[];
   allTimeBids: AuctionBid[];
@@ -277,6 +305,8 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
     String(INITIAL_HIGHEST_BID + 1)
   );
   const [quickUrl, setQuickUrl] = useState<string>("");
+  const [formName, setFormName] = useState<string>("");
+  const [formCategory, setFormCategory] = useState<string>("Agents");
   const [bids, setBids] = useState<AuctionBid[]>(INITIAL_TODAY_BIDS);
   const [hasUserBid, setHasUserBid] = useState(false);
   const [isOutbid, setIsOutbid] = useState(false);
@@ -300,6 +330,17 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const prefillEntry = useCallback((entry: AuctionBid) => {
+    setFormName(entry.productName);
+    setQuickUrl(entry.url);
+    setFormCategory(CATEGORIES.includes(entry.category) ? entry.category : "Other");
+    setBidInput(String(highestBidRef.current + 1));
+    const target = document.getElementById("bid-form");
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
   const submitBid = useCallback(
     (input: SubmitBidInput): { ok: boolean; error?: string } => {
       const currentHighest = highestBidRef.current;
@@ -319,15 +360,22 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
       const cleanName = input.productName.trim();
       const cleanPitch = input.pitch.trim();
       const cleanUrl = input.productUrl.trim();
+      const isHandle = /^@[A-Za-z0-9_]{1,30}$/.test(cleanUrl);
+      const resolvedDomain = isHandle ? cleanUrl : domainOf(cleanUrl) ?? extractDomain(cleanUrl);
+      const resolvedUrl = isHandle
+        ? `https://x.com/${cleanUrl.slice(1)}`
+        : /^https?:\/\//i.test(cleanUrl)
+        ? cleanUrl
+        : `https://${cleanUrl}`;
       const newBid: AuctionBid = {
         id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         bidderName: `${cleanName} (You)`,
         productName: cleanName,
         tagline: cleanPitch,
         description: `${cleanPitch} Submitted to the daily homepage spotlight auction.`,
-        category: "Indie",
-        domain: extractDomain(cleanUrl),
-        url: cleanUrl,
+        category: input.category || "Other",
+        domain: resolvedDomain,
+        url: resolvedUrl,
         timeAgo: "Just now",
         clicks: 1,
         amount: input.amount,
@@ -405,6 +453,11 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
         setBidInput,
         quickUrl,
         setQuickUrl,
+        formName,
+        setFormName,
+        formCategory,
+        setFormCategory,
+        prefillEntry,
         bids,
         yesterdayBids: YESTERDAY_BIDS,
         allTimeBids: ALL_TIME_BIDS,

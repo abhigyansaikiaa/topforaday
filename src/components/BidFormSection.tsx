@@ -1,18 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { formatUsd, useAuction } from "./AuctionProvider";
+import { CATEGORIES, domainOf, formatUsd, useAuction } from "./AuctionProvider";
 
 const INCREMENT_CHIPS = [1, 5, 10, 25, 100];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function isValidHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
+function isValidUrlOrHandle(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (/^@[A-Za-z0-9_]{1,30}$/.test(trimmed)) return true;
+  return Boolean(domainOf(trimmed));
 }
 
 export function BidFormSection() {
@@ -23,13 +20,16 @@ export function BidFormSection() {
     setBidInput: setBidAmount,
     quickUrl: productUrl,
     setQuickUrl: setProductUrl,
+    formName: productName,
+    setFormName: setProductName,
+    formCategory: category,
+    setFormCategory: setCategory,
     hasUserBid,
     isOutbid,
     outbidMessage,
     submitBid,
   } = useAuction();
 
-  const [productName, setProductName] = useState("");
   const [pitch, setPitch] = useState("");
   const [email, setEmail] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -62,8 +62,8 @@ export function BidFormSection() {
       return;
     }
 
-    if (!isValidHttpUrl(trimmedUrl)) {
-      setErrorMsg("URL must be valid (starting with https:// or http://).");
+    if (!isValidUrlOrHandle(trimmedUrl)) {
+      setErrorMsg("URL must be valid (e.g. https://yourproduct.com or @handle).");
       return;
     }
 
@@ -95,6 +95,7 @@ export function BidFormSection() {
       productUrl: trimmedUrl,
       pitch: trimmedPitch,
       email: trimmedEmail,
+      category,
       amount: numericBid,
     });
 
@@ -191,26 +192,47 @@ export function BidFormSection() {
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="auction-pitch"
-              className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
-            >
-              One-line pitch
-            </label>
-            <input
-              id="auction-pitch"
-              type="text"
-              required
-              maxLength={140}
-              value={pitch}
-              onChange={(e) => setPitch(e.target.value)}
-              placeholder="Turn messy meeting clips into structured, searchable notes."
-              className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
-            />
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="auction-pitch"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
+              >
+                One-line pitch
+              </label>
+              <input
+                id="auction-pitch"
+                type="text"
+                required
+                maxLength={140}
+                value={pitch}
+                onChange={(e) => setPitch(e.target.value)}
+                placeholder="Turn messy meeting clips into structured notes."
+                className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
+              />
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="auction-category"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
+              >
+                Category
+              </label>
+              <select
+                id="auction-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] rounded-[8px]"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div>
               <label
                 htmlFor="auction-email"
@@ -228,7 +250,9 @@ export function BidFormSection() {
                 className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
               />
             </div>
+          </div>
 
+          <div>
             <div>
               <label
                 htmlFor="auction-bid-amount"

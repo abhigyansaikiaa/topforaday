@@ -10,8 +10,15 @@ function formatClockUtc(date: Date): string {
 }
 
 export function LiveBidFeedSection() {
-  const { activeTab, bids, yesterdayBids, allTimeBids, highestBid } =
-    useAuction();
+  const {
+    activeTab,
+    bids,
+    yesterdayBids,
+    allTimeBids,
+    highestBid,
+    nextMinimumBid,
+    prefillEntry,
+  } = useAuction();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [liveClock, setLiveClock] = useState<string>("LIVE");
 
@@ -136,6 +143,14 @@ export function LiveBidFeedSection() {
                       className="text-[#111111] underline underline-offset-2 hover:text-[#2563EB] cursor-pointer"
                     >
                       {isExpanded ? "hide details" : "see details"}
+                    </button>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      onClick={() => prefillEntry(bid)}
+                      className="text-[#2563EB] font-medium hover:underline cursor-pointer"
+                    >
+                      Bid {formatUsd(nextMinimumBid)}
                     </button>
                   </div>
 
