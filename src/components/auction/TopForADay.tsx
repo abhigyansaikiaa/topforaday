@@ -29,6 +29,12 @@ import {
   SAMPLE_ENTRIES,
   type Activity,
 } from "./data";
+import {
+  FAQ_ITEMS,
+  HOMEPAGE_RULES,
+  HOW_IT_WORKS_STEPS,
+  PAST_WINNERS_ARCHIVE,
+} from "@/lib/site-content";
 
 const RIVAL_DELAY_MS = 45_000;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -56,6 +62,7 @@ export function TopForADay() {
   const [pastWinners, setPastWinners] = useState<PastWinner[]>(PAST_WINNERS);
   const [liveMode, setLiveMode] = useState(false);
   const [visitorsToday, setVisitorsToday] = useState<number | null>(null);
+  const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
   const [tab, setTab] = useState<"today" | "all">("today");
   const [amountText, setAmountText] = useState("48");
   const [url, setUrl] = useState("");
@@ -64,7 +71,6 @@ export function TopForADay() {
   const [pitch, setPitch] = useState("");
   const [email, setEmail] = useState("");
   const [otpInput, setOtpInput] = useState("");
-  const [sentOtpCode, setSentOtpCode] = useState<string | null>(null);
   const [sentOtpEmail, setSentOtpEmail] = useState<string | null>(null);
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
@@ -102,6 +108,23 @@ export function TopForADay() {
   useEffect(() => {
     myIdRef.current = myEntryId;
   }, [myEntryId]);
+
+  // Sync UTC clock with Vercel server time (/api/time)
+  useEffect(() => {
+    let active = true;
+    fetch("/api/time")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { serverNowMs?: number } | null) => {
+        if (!active || !data?.serverNowMs) return;
+        setServerOffsetMs(data.serverNowMs - Date.now());
+      })
+      .catch(() => {
+        // Fallback to local UTC epoch when static
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Hydrate live Supabase/Stripe auction state if backend is configured
   useEffect(() => {
@@ -231,10 +254,15 @@ export function TopForADay() {
   const highest = highestBid(entries);
   const minBid = minNextBid(entries);
   const amount = Number(amountText);
+  const syncedNowMs = nowMs === null ? null : nowMs + serverOffsetMs;
   const elapsed =
-    nowMs === null || clientLoadedAtMs === 0 ? 0 : nowMs - clientLoadedAtMs;
+    syncedNowMs === null || clientLoadedAtMs === 0
+      ? 0
+      : syncedNowMs - clientLoadedAtMs;
   const countdown =
-    nowMs === null ? "" : formatCountdown(msUntilMidnightUTC(nowMs));
+    syncedNowMs === null
+      ? ""
+      : formatCountdown(msUntilMidnightUTC(syncedNowMs));
   const leaderIsMe = ranked[0]?.id === myEntryId;
   const normalizedEmail = email.trim().toLowerCase();
   const isEmailVerified =
@@ -330,7 +358,6 @@ export function TopForADay() {
       return next;
     });
 
-    const demoCode = String(Math.floor(100000 + Math.random() * 900000));
     try {
       const res = await fetch("/api/auction/otp", {
         method: "POST",
@@ -338,34 +365,26 @@ export function TopForADay() {
         body: JSON.stringify({ email: cleanEmail }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { demoCode?: string; sent?: boolean };
-        const code = data.demoCode ?? demoCode;
-        setSentOtpCode(code);
+        const data = (await res.json()) as { demoMode?: boolean };
         setSentOtpEmail(cleanEmail);
         setToast({
           id: Date.now(),
           tone: "ok",
-          text: data.demoCode
-            ? `Demo OTP code for ${cleanEmail}: ${code}`
+          text: data.demoMode
+            ? `Demo mode: enter any 6-digit code for ${cleanEmail} (Resend key not set).`
             : `6-digit verification code sent to ${cleanEmail}.`,
         });
       } else {
-        setSentOtpCode(demoCode);
-        setSentOtpEmail(cleanEmail);
-        setToast({
-          id: Date.now(),
-          tone: "ok",
-          text: `Demo mode OTP for ${cleanEmail}: ${demoCode}`,
-        });
+        setErrors((prev) => ({
+          ...prev,
+          email: "Unable to send verification code. Please try again.",
+        }));
       }
     } catch {
-      setSentOtpCode(demoCode);
-      setSentOtpEmail(cleanEmail);
-      setToast({
-        id: Date.now(),
-        tone: "ok",
-        text: `Demo mode OTP for ${cleanEmail}: ${demoCode}`,
-      });
+      setErrors((prev) => ({
+        ...prev,
+        email: "Email OTP service unavailable in offline/demo mode.",
+      }));
     } finally {
       setOtpSending(false);
     }
@@ -392,9 +411,9 @@ export function TopForADay() {
         } catch {
           errs["otp"] = "Could not verify OTP code.";
         }
-      } else if (!sentOtpCode || sentOtpEmail !== normalizedEmail) {
+      } else if (sentOtpEmail !== normalizedEmail) {
         errs["otp"] = "Send and enter your 6-digit email OTP code.";
-      } else if (cleanOtp !== sentOtpCode) {
+      } else if (!/^\d{6}$/.test(cleanOtp)) {
         errs["otp"] = "Enter the valid 6-digit OTP code.";
       }
     }
@@ -559,7 +578,10 @@ export function TopForADay() {
         </div>
 
         <div ref={formRef} className="scroll-mt-6">
-          <h1 className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[32px] leading-tight font-semibold tracking-[-0.03em] sm:text-[44px]">
+          <h1 className="mt-6 text-center text-xs font-medium text-muted-foreground">
+            One homepage spotlight for indie makers every day.
+          </h1>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[32px] leading-tight font-semibold tracking-[-0.03em] sm:text-[44px]">
             <span>Place your bid</span>
             <span className="inline-flex items-center gap-2">
               <button
@@ -592,7 +614,7 @@ export function TopForADay() {
                 +
               </button>
             </span>
-          </h1>
+          </div>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             Current highest bid:{" "}
             <span className="font-medium text-foreground">{usd(highest)}</span>
@@ -606,6 +628,9 @@ export function TopForADay() {
             >
               {countdown}
             </span>
+          </p>
+          <p className="mt-0.5 text-center text-[11px] text-muted-foreground">
+            Ends at midnight UTC, 00:00 UTC
           </p>
           <p className="mt-1 text-center text-xs text-muted-foreground">
             {[10, 25, 50].map((n) => (
@@ -698,7 +723,7 @@ export function TopForADay() {
                       ? "Verified"
                       : otpSending
                       ? "Sending..."
-                      : sentOtpCode
+                      : sentOtpEmail === normalizedEmail
                       ? "Resend OTP"
                       : "Send OTP"}
                   </button>
@@ -743,11 +768,17 @@ export function TopForADay() {
             </div>
 
             <p className="px-4 text-xs text-muted-foreground">
-              Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD.{" "}
-              You only pay if you win at midnight UTC. Losers pay nothing.
+              Bidding {usd(Number.isFinite(amount) ? amount : 0)} USD. You only
+              pay if you win at midnight UTC. Losers pay nothing.
               {!liveMode && " Demo mode, no real payments."}
             </p>
           </form>
+
+          <p className="mx-auto mt-4 max-w-[56rem] px-4 text-center text-xs text-muted-foreground">
+            Top for a day is a daily auction for indie products. One product
+            wins the homepage for 24 hours. Bidding is free, no money held.
+            Highest bid at midnight UTC wins, only the winner pays.
+          </p>
 
           {myEntryId && (
             <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -855,49 +886,117 @@ export function TopForADay() {
             </section>
           </aside>
         </div>
+
+        {/* How it works & Rules */}
+        <section
+          aria-labelledby="how-h"
+          className="mt-12 grid gap-8 border-t border-border pt-8 sm:grid-cols-2"
+        >
+          <div>
+            <h2 id="how-h" className="text-[15px] font-medium text-foreground">
+              How it works
+            </h2>
+            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
+              {HOW_IT_WORKS_STEPS.map((s) => (
+                <li key={s.step}>
+                  <strong className="text-foreground">{s.title}:</strong>{" "}
+                  {s.text}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div id="rules" className="scroll-mt-6">
+            <h2 className="text-[15px] font-medium text-foreground">Rules</h2>
+            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
+              {HOMEPAGE_RULES.map((rule) => (
+                <li key={rule}>{rule}</li>
+              ))}
+            </ol>
+            <p className="mt-2 text-xs text-muted-foreground">
+              <Link href="/rules" className="text-primary hover:underline">
+                Full rules &amp; examples
+              </Link>{" "}
+              ·{" "}
+              <Link href="/terms" className="text-primary hover:underline">
+                Full Terms
+              </Link>
+            </p>
+          </div>
+        </section>
+
+        {/* FAQ Accordion */}
+        <section
+          id="faq"
+          aria-labelledby="faq-h"
+          className="mt-10 border-t border-border pt-8"
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="faq-h" className="text-[15px] font-medium text-foreground">
+              FAQ
+            </h2>
+            <Link href="/faq" className="text-xs text-primary hover:underline">
+              All FAQ ›
+            </Link>
+          </div>
+          <div className="mt-3 divide-y divide-border">
+            {FAQ_ITEMS.map((item) => (
+              <details key={item.q} className="group py-2.5 text-xs">
+                <summary className="cursor-pointer list-none font-medium text-foreground">
+                  <h3 className="inline text-xs font-medium">{item.q}</h3>
+                </summary>
+                <p className="mt-1.5 text-muted-foreground">{item.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
 
-      <footer id="rules" className="border-t border-border">
+      <footer className="border-t border-border">
         <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-8 text-xs text-muted-foreground sm:grid-cols-[1fr_auto]">
           <div>
             <p className="text-sm font-medium text-foreground">
               Top for a <span className="text-primary">day</span>
             </p>
-            <p className="mt-1">One homepage. One winner. Every day.</p>
-            <ol className="mt-4 list-decimal space-y-0.5 pl-4">
-              <li>
-                Anyone can submit a product and bid. Minimum starting bid is $1.
-              </li>
-              <li>
-                Higher bid means higher rank. Anyone can outbid you anytime,
-                free.
-              </li>
-              <li>
-                Auction closes at midnight UTC; highest valid bid wins (first
-                come on ties).
-              </li>
-              <li>
-                Only the winner pays at midnight UTC (1 hour to pay); losers pay
-                nothing.
-              </li>
-              <li>
-                No NSFW, link shorteners, or fake products.{" "}
-                <Link href="/terms" className="text-primary hover:underline">
-                  Read full Terms
-                </Link>
-                .
-              </li>
-            </ol>
+            <p className="mt-1">
+              One homepage. One winner. Every day. Ends at midnight UTC:{" "}
+              <span className="font-mono text-foreground" suppressHydrationWarning>
+                {countdown}
+              </span>
+            </p>
+            <p className="mt-2">
+              Top for a day, by Abhigyan Saikia, India ·{" "}
+              <a
+                href="mailto:hello@topforaday.com"
+                className="hover:text-foreground"
+              >
+                hello@topforaday.com
+              </a>
+            </p>
           </div>
           <nav className="flex flex-wrap gap-x-4 gap-y-1 sm:justify-end">
-            <a href="#rules" className="hover:text-foreground">
+            <Link href="/rules" className="hover:text-foreground">
               Rules
-            </a>
+            </Link>
+            <Link href="/faq" className="hover:text-foreground">
+              FAQ
+            </Link>
+            <Link href="/past-winners" className="hover:text-foreground">
+              Past winners
+            </Link>
+            <Link href="/about" className="hover:text-foreground">
+              About
+            </Link>
             <Link href="/terms" className="hover:text-foreground">
               Terms
             </Link>
             <Link href="/privacy" className="hover:text-foreground">
               Privacy
+            </Link>
+            <Link href="/refund-policy" className="hover:text-foreground">
+              Refund Policy
+            </Link>
+            <Link href="/cookies" className="hover:text-foreground">
+              Cookies
             </Link>
             <a
               href="mailto:hello@topforaday.com"
@@ -1038,32 +1137,40 @@ function ArchiveList({
 }) {
   return (
     <ul className={compact ? "mt-3 flex flex-col" : "flex flex-col"}>
-      {winners.slice(0, 3).map((w) => (
-        <li
-          key={w.date + w.name}
-          className={`border-b border-border ${compact ? "py-2" : "px-4 py-4"}`}
-        >
-          <div className="flex items-baseline justify-between gap-3">
-            <span
-              className={`min-w-0 truncate font-medium ${
-                compact ? "text-[13px]" : "text-base"
-              }`}
-            >
-              {w.name}
-            </span>
-            <span
-              className={`shrink-0 font-semibold text-primary ${
-                compact ? "text-[13px]" : "text-base"
-              }`}
-            >
-              {usd(w.bid)}
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {w.date} · {w.clicks.toLocaleString("en-US")} clicks
-          </p>
-        </li>
-      ))}
+      {winners.slice(0, 3).map((w) => {
+        const match = PAST_WINNERS_ARCHIVE.find((a) => a.name === w.name);
+        return (
+          <li
+            key={w.date + w.name}
+            className={`border-b border-border ${compact ? "py-2" : "px-4 py-4"}`}
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <h3
+                className={`min-w-0 truncate font-medium ${
+                  compact ? "text-[13px]" : "text-base"
+                }`}
+              >
+                <Link
+                  href={match ? `/past-winners/${match.slug}` : "/past-winners"}
+                  className="hover:text-primary hover:underline"
+                >
+                  {w.name}
+                </Link>
+              </h3>
+              <span
+                className={`shrink-0 font-semibold text-primary ${
+                  compact ? "text-[13px]" : "text-base"
+                }`}
+              >
+                {usd(w.bid)}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {w.date} · {w.clicks.toLocaleString("en-US")} clicks
+            </p>
+          </li>
+        );
+      })}
     </ul>
   );
 }

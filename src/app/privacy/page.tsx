@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Privacy - Top for a day",
+  description:
+    "Privacy Policy for Top for a day: how email OTPs, Stripe card-on-file tokens, IP-hashed click tracking, and Vercel Analytics work, plus how to request deletion.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function PrivacyPage() {
   return (
@@ -17,6 +25,9 @@ export default function PrivacyPage() {
           <Link href="/terms" className="hover:text-foreground">
             Terms
           </Link>
+          <Link href="/cookies" className="hover:text-foreground">
+            Cookies
+          </Link>
         </nav>
       </header>
 
@@ -26,7 +37,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-1 text-xs">
-            Effective December 2026 · Top for a day
+            Last updated: 5 December 2026 · Top for a day
           </p>
         </div>
 
@@ -57,12 +68,17 @@ export default function PrivacyPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            3. Click Tracking by IP Hash
+            3. Click Tracking, Cookies &amp; Analytics
           </h2>
           <p>
             Product link clicks and daily unique visitors are tracked using a
             one-way daily IP hash so each click counts once per IP per product
-            per day without storing raw IP addresses.
+            per day without storing raw IP addresses. We use no advertising
+            cookies; see our{" "}
+            <Link href="/cookies" className="text-primary hover:underline">
+              Cookies Policy
+            </Link>{" "}
+            for details.
           </p>
         </section>
 

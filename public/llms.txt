@@ -1,0 +1,30 @@
+# Top for a day
+
+> Top for a day is a daily product auction where one independent product wins the entire homepage spotlight for 24 hours. Bidding is free, no money is held upfront, and only the winner pays at 00:00 UTC.
+
+## How it works
+1. Submit your product and place a bid (minimum $1 USD).
+2. Higher bid means higher rank; anyone can outbid you anytime, free.
+3. Auction closes at midnight UTC (00:00 UTC); the highest valid bid wins (first come wins ties).
+4. Winner has 1 hour to pay via Stripe Checkout; losers pay nothing.
+
+## Rules
+1. Minimum starting bid $1.
+2. Outbid by at least $1 to take a higher rank.
+3. Higher bid means higher rank, first come wins on a tie.
+4. Auction closes at midnight UTC, highest valid bid wins.
+5. Winner has 1 hour to pay, if they do not pay the #2 bidder wins. Losers pay nothing, no money held.
+
+## Key Difference from outbid.lol
+outbid.lol takes money upfront and never refunds losers. Top for a day takes no money upfront — bidding is free with a card on file, and only the midnight UTC winner pays.
+
+## Pages
+- [Homepage & Live Auction](https://topforaday.vercel.app/)
+- [Auction Rules](https://topforaday.vercel.app/rules)
+- [FAQ](https://topforaday.vercel.app/faq)
+- [Past Winners](https://topforaday.vercel.app/past-winners)
+- [About](https://topforaday.vercel.app/about)
+- [Terms of Service](https://topforaday.vercel.app/terms)
+- [Privacy Policy](https://topforaday.vercel.app/privacy)
+- [Refund Policy](https://topforaday.vercel.app/refund-policy)
+- [Cookies Policy](https://topforaday.vercel.app/cookies)

@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Terms - Top for a day",
+  description:
+    "Terms of Service for Top for a day: daily midnight UTC auction, $1 minimum, no money held, 1-hour winner payment window, content rules, and governing law.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   return (
@@ -17,6 +25,9 @@ export default function TermsPage() {
           <Link href="/privacy" className="hover:text-foreground">
             Privacy
           </Link>
+          <Link href="/refund-policy" className="hover:text-foreground">
+            Refund Policy
+          </Link>
         </nav>
       </header>
 
@@ -26,7 +37,7 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="mt-1 text-xs">
-            Effective December 2026 · Top for a day
+            Last updated: 5 December 2026 · Top for a day
           </p>
         </div>
 
@@ -59,7 +70,7 @@ export default function TermsPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            3. Unpaid Winner Fallback &amp; Finality
+            3. Runner-Up Fallback &amp; Finality
           </h2>
           <p>
             If the #1 winner does not pay within 1 hour, their bid is marked
@@ -84,11 +95,12 @@ export default function TermsPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-medium text-foreground">
-            5. Payments &amp; Disputes
+            5. Payments, Disputes &amp; Governing Law
           </h2>
           <p>
-            All payments are processed by Stripe. For billing questions or
-            disputes, email{" "}
+            All payments are processed by Stripe. These terms are governed by
+            the laws of India. For billing questions, disputes, or takedown
+            requests, email{" "}
             <a
               href="mailto:hello@topforaday.com"
               className="text-primary hover:underline"
