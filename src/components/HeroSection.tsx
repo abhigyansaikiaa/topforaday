@@ -166,10 +166,10 @@ export function HeroSection() {
               CURRENT FEATURED PRODUCT
             </span>
             <div className="font-display text-2xl sm:text-3xl uppercase text-[#111111] leading-none">
-              {featuredProduct.name}
+              {featuredProduct.productName}
             </div>
             <div className="font-sans text-xs text-[#555555] mt-1">
-              {featuredProduct.attribution}
+              by {featuredProduct.productName}
             </div>
           </div>
 

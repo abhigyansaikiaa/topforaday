@@ -1,87 +1,44 @@
 "use client";
 
-import { useEffect } from "react";
-import Lenis from "lenis";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
 import { AuctionProvider } from "@/components/AuctionProvider";
-import { LoadingScreen } from "@/components/LoadingScreen";
-import { FixedHeader } from "@/components/FixedHeader";
-import { HeroSection } from "@/components/HeroSection";
+import { OutbidHeader, scrollToBidForm } from "@/components/OutbidHeader";
+import { FeaturedProductCard } from "@/components/FeaturedProductCard";
 import { BidFormSection } from "@/components/BidFormSection";
 import { LiveBidFeedSection } from "@/components/LiveBidFeedSection";
-import { WordCloudManifesto } from "@/components/WordCloudManifesto";
-import { WeArePanorama } from "@/components/WeArePanorama";
-import { PlatformCapabilitiesSection } from "@/components/PlatformCapabilitiesSection";
-import { DarkWhatWeDoSection } from "@/components/DarkWhatWeDoSection";
 import { HowItWorksSection } from "@/components/HowItWorksSection";
-import { MetricsSection } from "@/components/MetricsSection";
-import { SolutionsSection } from "@/components/SolutionsSection";
-import { CustomerProofSection } from "@/components/CustomerProofSection";
-import { FinalCtaSection } from "@/components/FinalCtaSection";
-import { DotMatrixFooter } from "@/components/DotMatrixFooter";
-
-gsap.registerPlugin(ScrollTrigger);
+import { PastWinnersSection } from "@/components/PastWinnersSection";
+import { MinimalFooter } from "@/components/MinimalFooter";
 
 export default function HomePage() {
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: !prefersReducedMotion,
-    });
-
-    lenis.on("scroll", ScrollTrigger.update);
-
-    const tick = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
-
-    return () => {
-      gsap.ticker.remove(tick);
-      lenis.destroy();
-    };
-  }, []);
-
   return (
     <AuctionProvider>
-      <div className="min-h-screen bg-[#F2F2F0] text-[#111111]">
-        <LoadingScreen />
-        <FixedHeader />
+      <div id="top" className="min-h-screen bg-[#F2F2F0] text-[#111111]">
+        <OutbidHeader />
 
-        <main>
-          <HeroSection />
+        <main className="max-w-[720px] mx-auto px-4 pt-6 pb-8 space-y-6">
+          <FeaturedProductCard />
 
           <BidFormSection />
 
           <LiveBidFeedSection />
 
-          <WordCloudManifesto />
-
-          <WeArePanorama />
-
-          <PlatformCapabilitiesSection />
-
-          <DarkWhatWeDoSection />
-
           <HowItWorksSection />
 
-          <MetricsSection />
+          <PastWinnersSection />
 
-          <SolutionsSection />
-
-          <CustomerProofSection />
-
-          <FinalCtaSection />
+          <MinimalFooter />
         </main>
 
-        <DotMatrixFooter />
+        {/* Mobile Sticky Place a Bid Button */}
+        <div className="sm:hidden fixed bottom-4 left-4 right-4 z-40">
+          <button
+            type="button"
+            onClick={scrollToBidForm}
+            className="w-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium py-3 rounded-[10px] border border-[#1D4ED8] cursor-pointer"
+          >
+            Place a Bid
+          </button>
+        </div>
       </div>
     </AuctionProvider>
   );

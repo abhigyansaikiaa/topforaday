@@ -21,25 +21,26 @@ export function BidFormSection() {
     nextMinimumBid,
     bidInput: bidAmount,
     setBidInput: setBidAmount,
+    quickUrl: productUrl,
+    setQuickUrl: setProductUrl,
     hasUserBid,
     isOutbid,
-    latestUserBid,
     outbidMessage,
     submitBid,
   } = useAuction();
 
   const [productName, setProductName] = useState("");
-  const [productUrl, setProductUrl] = useState("");
   const [pitch, setPitch] = useState("");
   const [email, setEmail] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleIncrement = (delta: number) => {
     setErrorMsg(null);
     const current = Number(bidAmount);
-    const base = Number.isFinite(current) && current >= 1 ? current : highestBid;
+    const base =
+      Number.isFinite(current) && current >= 1 ? current : highestBid;
     setBidAmount(String(Math.floor(base) + delta));
   };
 
@@ -48,7 +49,7 @@ export function BidFormSection() {
     if (isSubmitting) return;
 
     setErrorMsg(null);
-    setSuccessMsg(null);
+    setShowSuccessToast(false);
 
     const trimmedName = productName.trim();
     const trimmedUrl = productUrl.trim();
@@ -57,14 +58,12 @@ export function BidFormSection() {
     const numericBid = Number(bidAmount);
 
     if (!trimmedName || !trimmedUrl || !trimmedPitch || !trimmedEmail) {
-      setErrorMsg("Please fill in all required fields before placing a bid.");
+      setErrorMsg("All fields are required.");
       return;
     }
 
     if (!isValidHttpUrl(trimmedUrl)) {
-      setErrorMsg(
-        "Please enter a valid product URL starting with https:// or http://."
-      );
+      setErrorMsg("URL must be valid (starting with https:// or http://).");
       return;
     }
 
@@ -79,13 +78,13 @@ export function BidFormSection() {
     }
 
     if (!Number.isInteger(numericBid)) {
-      setErrorMsg("Please enter a whole-dollar USD amount.");
+      setErrorMsg("Bid amount must be a whole USD dollar amount.");
       return;
     }
 
     if (numericBid < nextMinimumBid) {
       setErrorMsg(
-        `Bid too low. Enter at least ${formatUsd(nextMinimumBid)} ($1 higher than the current ${formatUsd(highestBid)} highest bid).`
+        `Bid must be $1 above current highest (${formatUsd(nextMinimumBid)} minimum).`
       );
       return;
     }
@@ -105,92 +104,62 @@ export function BidFormSection() {
       return;
     }
 
-    setSuccessMsg(
-      `Bid placed: ${trimmedName} is now leading at ${formatUsd(numericBid)}. Next minimum bid is ${formatUsd(numericBid + 1)}.`
-    );
+    setShowSuccessToast(true);
     setBidAmount(String(numericBid + 1));
     setIsSubmitting(false);
   };
 
   return (
-    <section
-      id="bid-form"
-      className="bg-[#F2F2F0] py-16 sm:py-24 px-4 sm:px-8 border-t border-b border-[#D8D8D5] scroll-mt-20"
-    >
-      <div className="max-w-[920px] mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">
-          <div>
-            <span className="font-mono text-xs text-[#2563EB] tracking-[0.14em] uppercase block mb-2">
-              DAILY AUCTION ENTRY
-            </span>
-            <h2 className="font-display text-4xl sm:text-5xl uppercase tracking-[-0.02em] text-[#111111] leading-none">
-              CLAIM TOMORROW&apos;S SPOTLIGHT
-            </h2>
-          </div>
-          <div className="font-mono text-xs text-[#555555] uppercase">
-            CURRENT HIGHEST:{" "}
-            <span className="text-[#111111] font-semibold">
-              {formatUsd(highestBid)}
-            </span>{" "}
-            · MIN NEXT:{" "}
-            <span className="text-[#2563EB] font-semibold">
-              {formatUsd(nextMinimumBid)}
-            </span>
-          </div>
+    <section id="bid-form" className="scroll-mt-28">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="bg-white border border-[#E5E5E0] rounded-[12px] p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 className="font-mono text-xs uppercase tracking-[0.08em] text-[#111111] font-semibold">
+            PLACE YOUR BID
+          </h2>
+          <span className="font-mono text-[11px] text-[#6B6B6B]">
+            MIN $1 · MIN NEXT {formatUsd(nextMinimumBid)}
+          </span>
         </div>
 
-        {/* Subtle Glass-Style Card Matching BPCO Off-White & Black Design */}
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="bg-white/75 backdrop-blur-md border border-[#111111] p-6 sm:p-10 shadow-[8px_8px_0_#D8D8D5]"
-        >
-          {isOutbid && outbidMessage && (
-            <div
-              role="alert"
-              className="mb-6 border border-[#2563EB] bg-[#2563EB]/5 px-4 py-3 font-mono text-xs text-[#111111]"
-            >
-              <span className="text-[#2563EB] font-semibold uppercase mr-2">
-                OUTBID NOTICE:
-              </span>
-              {outbidMessage}
-            </div>
-          )}
+        {isOutbid && outbidMessage && (
+          <div
+            role="alert"
+            className="mb-4 border border-[#DC2626] bg-[#DC2626]/5 px-3.5 py-2.5 rounded-[8px] text-xs text-[#DC2626]"
+          >
+            {outbidMessage}
+          </div>
+        )}
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="mb-6 border border-[#111111] bg-[#111111] px-4 py-3 font-mono text-xs text-white"
-            >
-              {errorMsg}
-            </div>
-          )}
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-4 border border-[#DC2626] bg-[#DC2626]/5 px-3.5 py-2.5 rounded-[8px] text-xs text-[#DC2626]"
+          >
+            {errorMsg}
+          </div>
+        )}
 
-          {successMsg && !isOutbid && (
-            <div
-              role="status"
-              className="mb-6 border border-[#111111] bg-[#F2F2F0] px-4 py-3 font-mono text-xs text-[#111111]"
-            >
-              <span className="text-[#2563EB] font-semibold uppercase mr-2">
-                LEADING BID:
-              </span>
-              {successMsg}
-              {latestUserBid && (
-                <span className="block mt-1 text-[#555555]">
-                  Submitted: {latestUserBid.productName} at $
-                  {latestUserBid.amount} (Demo simulation active)
-                </span>
-              )}
-            </div>
-          )}
+        {showSuccessToast && !isOutbid && (
+          <div
+            role="status"
+            className="mb-4 border border-[#16A34A] bg-[#16A34A]/10 px-3.5 py-2.5 rounded-[8px] text-xs font-medium text-[#15803D]"
+          >
+            Bid placed, you are in the lead.
+          </div>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
                 htmlFor="auction-product-name"
-                className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] mb-2"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
               >
-                Product name *
+                Product name
               </label>
               <input
                 id="auction-product-name"
@@ -198,17 +167,17 @@ export function BidFormSection() {
                 required
                 value={productName}
                 onChange={(e) => setProductName(e.target.value)}
-                placeholder="e.g. ClipNote"
-                className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none px-3.5 py-2.5 font-sans text-sm text-[#111111] placeholder:text-[#777777]"
+                placeholder="ClipNote"
+                className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="auction-product-url"
-                className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] mb-2"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
               >
-                Product URL *
+                Product URL
               </label>
               <input
                 id="auction-product-url"
@@ -217,17 +186,17 @@ export function BidFormSection() {
                 value={productUrl}
                 onChange={(e) => setProductUrl(e.target.value)}
                 placeholder="https://yourproduct.com"
-                className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none px-3.5 py-2.5 font-sans text-sm text-[#111111] placeholder:text-[#777777]"
+                className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
               />
             </div>
           </div>
 
-          <div className="mb-5">
+          <div>
             <label
               htmlFor="auction-pitch"
-              className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] mb-2"
+              className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
             >
-              One-line pitch *
+              One-line pitch
             </label>
             <input
               id="auction-pitch"
@@ -236,18 +205,18 @@ export function BidFormSection() {
               maxLength={140}
               value={pitch}
               onChange={(e) => setPitch(e.target.value)}
-              placeholder="Turn messy meeting recordings into searchable action notes."
-              className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none px-3.5 py-2.5 font-sans text-sm text-[#111111] placeholder:text-[#777777]"
+              placeholder="Turn messy meeting clips into structured, searchable notes."
+              className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
                 htmlFor="auction-email"
-                className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] mb-2"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
               >
-                Your email *
+                Your email
               </label>
               <input
                 id="auction-email"
@@ -256,19 +225,19 @@ export function BidFormSection() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="founder@yourproduct.com"
-                className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none px-3.5 py-2.5 font-sans text-sm text-[#111111] placeholder:text-[#777777]"
+                className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none px-3 py-2 text-sm text-[#111111] placeholder:text-[#6B6B6B] rounded-[8px]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="auction-bid-amount"
-                className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] mb-2"
+                className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[#111111] mb-1.5"
               >
-                Bid amount (USD) *
+                Bid amount (USD)
               </label>
               <div className="relative flex items-center">
-                <span className="absolute left-3.5 font-mono text-sm text-[#555555]">
+                <span className="absolute left-3 font-mono text-sm text-[#6B6B6B]">
                   $
                 </span>
                 <input
@@ -283,63 +252,59 @@ export function BidFormSection() {
                     setBidAmount(e.target.value);
                   }}
                   placeholder={String(nextMinimumBid)}
-                  className="w-full bg-white border border-[#D8D8D5] focus:border-[#111111] focus:outline-none pl-7 pr-3.5 py-2.5 font-mono text-sm font-semibold text-[#111111]"
+                  className="w-full bg-white border border-[#E5E5E0] focus:border-[#111111] focus:outline-none pl-7 pr-3 py-2 font-mono text-sm font-semibold text-[#111111] rounded-[8px]"
                 />
               </div>
-              <p className="mt-2 font-mono text-[11px] text-[#555555]">
+              <p className="mt-1.5 font-mono text-[11px] text-[#6B6B6B]">
                 Minimum acceptable bid:{" "}
                 <span className="text-[#111111] font-semibold">
                   {formatUsd(nextMinimumBid)}
-                </span>{" "}
-                ($1 above current {formatUsd(highestBid)} highest bid)
+                </span>
               </p>
               {bidAmount.trim() !== "" &&
                 Number.isFinite(Number(bidAmount)) &&
                 Number(bidAmount) < nextMinimumBid && (
-                  <p className="mt-1 font-mono text-[11px] text-[#111111] underline decoration-[#2563EB] underline-offset-2">
-                    Enter at least {formatUsd(nextMinimumBid)} to place a valid bid.
+                  <p className="mt-1 text-[11px] text-[#DC2626]">
+                    Must be at least {formatUsd(nextMinimumBid)} ($1 above current highest).
                   </p>
                 )}
             </div>
           </div>
 
           {/* Quick Increment Chips */}
-          <div className="flex flex-wrap items-center gap-2 mb-8">
-            <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#555555] mr-1">
-              Quick add:
-            </span>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             {INCREMENT_CHIPS.map((delta) => (
               <button
                 key={delta}
                 type="button"
                 onClick={() => handleIncrement(delta)}
-                className="font-mono text-xs border border-[#D8D8D5] bg-white hover:border-[#111111] hover:bg-[#F2F2F0] px-3 py-1.5 text-[#111111] transition-colors cursor-pointer"
+                className="font-mono text-xs border border-[#111111] bg-white hover:bg-[#F2F2F0] px-3 py-1.5 text-[#111111] rounded-[8px] transition-colors cursor-pointer"
               >
                 +${delta}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-[#D8D8D5]">
-            <div className="space-y-1">
-              <p className="font-sans text-xs sm:text-sm text-[#111111]">
+          <div className="pt-3 border-t border-[#E5E5E0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-xs text-[#111111]">
                 You only pay if you win. Losers refunded in full.
               </p>
-              <p className="font-mono text-[11px] text-[#777777]">
-                Demo mode — no real payments or refunds are processed.
+              <p className="font-mono text-[11px] text-[#6B6B6B]">
+                Demo mode, no real payments or refunds are processed.
               </p>
             </div>
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="bg-[#2563EB] hover:bg-[#111111] disabled:opacity-60 text-white font-mono text-xs sm:text-sm tracking-[0.12em] uppercase px-7 py-3.5 transition-colors cursor-pointer shrink-0"
+              className="w-full sm:w-auto bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-medium px-6 py-2.5 rounded-[8px] transition-colors cursor-pointer shrink-0"
             >
               {hasUserBid ? "Raise my bid" : "Place Bid"}
             </button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </section>
   );
 }

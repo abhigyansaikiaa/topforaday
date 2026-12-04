@@ -11,11 +11,19 @@ import {
 } from "react";
 
 export type BidOrigin = "sample" | "user" | "rival";
+export type LeaderboardTab = "all-time" | "today" | "yesterday";
 
 export interface AuctionBid {
   id: string;
   bidderName: string;
   productName: string;
+  tagline: string;
+  description: string;
+  category: string;
+  domain: string;
+  url: string;
+  timeAgo: string;
+  clicks: number;
   amount: number;
   timestamp: string;
   origin: BidOrigin;
@@ -30,15 +38,18 @@ export interface SubmitBidInput {
 }
 
 interface AuctionContextValue {
-  featuredProduct: {
-    name: string;
-    attribution: string;
-  };
+  activeTab: LeaderboardTab;
+  setActiveTab: (tab: LeaderboardTab) => void;
+  featuredProduct: AuctionBid;
   highestBid: number;
   nextMinimumBid: number;
   bidInput: string;
   setBidInput: (value: string) => void;
+  quickUrl: string;
+  setQuickUrl: (value: string) => void;
   bids: AuctionBid[];
+  yesterdayBids: AuctionBid[];
+  allTimeBids: AuctionBid[];
   hasUserBid: boolean;
   isOutbid: boolean;
   latestUserBid: { productName: string; amount: number } | null;
@@ -54,50 +65,14 @@ export function formatUsd(amount: number): string {
   }).format(amount);
 }
 
-const INITIAL_HIGHEST_BID = 47;
-
-const INITIAL_SAMPLE_BIDS: AuctionBid[] = [
-  {
-    id: "sample-5",
-    bidderName: "ClipNote (Sample)",
-    productName: "ClipNote",
-    amount: 47,
-    timestamp: "19:42 UTC",
-    origin: "sample",
-  },
-  {
-    id: "sample-4",
-    bidderName: "PixelLedger (Sample)",
-    productName: "PixelLedger",
-    amount: 39,
-    timestamp: "17:18 UTC",
-    origin: "sample",
-  },
-  {
-    id: "sample-3",
-    bidderName: "DraftPulse (Sample)",
-    productName: "DraftPulse",
-    amount: 28,
-    timestamp: "14:05 UTC",
-    origin: "sample",
-  },
-  {
-    id: "sample-2",
-    bidderName: "StackBrief (Sample)",
-    productName: "StackBrief",
-    amount: 15,
-    timestamp: "10:31 UTC",
-    origin: "sample",
-  },
-  {
-    id: "sample-1",
-    bidderName: "TinyMetrics (Sample)",
-    productName: "TinyMetrics",
-    amount: 8,
-    timestamp: "06:14 UTC",
-    origin: "sample",
-  },
-];
+function extractDomain(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return rawUrl.trim() || "example.com";
+  }
+}
 
 function formatUtcTimestamp(date: Date): string {
   const hh = String(date.getUTCHours()).padStart(2, "0");
@@ -106,12 +81,203 @@ function formatUtcTimestamp(date: Date): string {
   return `${hh}:${mm}:${ss} UTC`;
 }
 
+const INITIAL_HIGHEST_BID = 47;
+
+const INITIAL_TODAY_BIDS: AuctionBid[] = [
+  {
+    id: "sample-5",
+    bidderName: "ClipNote",
+    productName: "ClipNote",
+    tagline: "Turn messy meeting clips into structured, searchable notes.",
+    description:
+      "Record short browser or desktop clips and automatically extract action items, timestamps, and clean markdown summaries for your team.",
+    category: "Agents",
+    domain: "clipnote.com",
+    url: "https://clipnote.com",
+    timeAgo: "2 months ago",
+    clicks: 72817,
+    amount: 47,
+    timestamp: "19:42 UTC",
+    origin: "sample",
+  },
+  {
+    id: "sample-4",
+    bidderName: "PixelLedger",
+    productName: "PixelLedger",
+    tagline: "Visual cashflow tracking for solo founders and small studios.",
+    description:
+      "Connect bank exports or Stripe CSVs to see runway, recurring invoices, and monthly burn in one clean ledger without accounting jargon.",
+    category: "Finance",
+    domain: "pixelledger.co",
+    url: "https://pixelledger.co",
+    timeAgo: "3 hours ago",
+    clicks: 41290,
+    amount: 39,
+    timestamp: "17:18 UTC",
+    origin: "sample",
+  },
+  {
+    id: "sample-3",
+    bidderName: "DraftPulse",
+    productName: "DraftPulse",
+    tagline: "Ship changelog updates directly from merged pull requests.",
+    description:
+      "Turns commit history and PR titles into concise release notes you can publish to your site or email list in one click.",
+    category: "DevTools",
+    domain: "draftpulse.dev",
+    url: "https://draftpulse.dev",
+    timeAgo: "6 hours ago",
+    clicks: 29450,
+    amount: 28,
+    timestamp: "14:05 UTC",
+    origin: "sample",
+  },
+  {
+    id: "sample-2",
+    bidderName: "StackBrief",
+    productName: "StackBrief",
+    tagline: "Daily architecture digests for engineering leads.",
+    description:
+      "Curated technical breakdowns of production systems and incident postmortems.",
+    category: "Media",
+    domain: "stackbrief.io",
+    url: "https://stackbrief.io",
+    timeAgo: "9 hours ago",
+    clicks: 14820,
+    amount: 15,
+    timestamp: "10:31 UTC",
+    origin: "sample",
+  },
+  {
+    id: "sample-1",
+    bidderName: "TinyMetrics",
+    productName: "TinyMetrics",
+    tagline: "Lightweight privacy-first analytics under 1 KB.",
+    description:
+      "Track page views, referrers, and outbound clicks without cookies or banners.",
+    category: "Analytics",
+    domain: "tinymetrics.app",
+    url: "https://tinymetrics.app",
+    timeAgo: "14 hours ago",
+    clicks: 9310,
+    amount: 8,
+    timestamp: "06:14 UTC",
+    origin: "sample",
+  },
+];
+
+const YESTERDAY_BIDS: AuctionBid[] = [
+  {
+    id: "yest-1",
+    bidderName: "SheetForge",
+    productName: "SheetForge",
+    tagline: "Turn Google Sheets into fast internal REST endpoints.",
+    description:
+      "Publish read/write JSON APIs from any spreadsheet with token auth and instant caching.",
+    category: "DevTools",
+    domain: "sheetforge.io",
+    url: "https://sheetforge.io",
+    timeAgo: "1 day ago",
+    clicks: 54120,
+    amount: 64,
+    timestamp: "23:58 UTC",
+    origin: "sample",
+  },
+  {
+    id: "yest-2",
+    bidderName: "BriefBox",
+    productName: "BriefBox",
+    tagline: "Async client onboarding portals for independent designers.",
+    description:
+      "Collect assets, contracts, and milestone sign-offs in one clean link.",
+    category: "Design",
+    domain: "briefbox.co",
+    url: "https://briefbox.co",
+    timeAgo: "1 day ago",
+    clicks: 31040,
+    amount: 52,
+    timestamp: "21:14 UTC",
+    origin: "sample",
+  },
+  {
+    id: "yest-3",
+    bidderName: "CronPing",
+    productName: "CronPing",
+    tagline: "Dead-simple heartbeat alerts for background jobs.",
+    description:
+      "Get notified on Slack or email the moment a scheduled task goes silent.",
+    category: "Ops",
+    domain: "cronping.dev",
+    url: "https://cronping.dev",
+    timeAgo: "1 day ago",
+    clicks: 18440,
+    amount: 34,
+    timestamp: "16:40 UTC",
+    origin: "sample",
+  },
+];
+
+const ALL_TIME_BIDS: AuctionBid[] = [
+  {
+    id: "all-1",
+    bidderName: "PromptDock",
+    productName: "PromptDock",
+    tagline: "Version control and diff testing for production LLM prompts.",
+    description:
+      "Compare model outputs side-by-side across commits and track token latency before shipping.",
+    category: "Agents",
+    domain: "promptdock.ai",
+    url: "https://promptdock.ai",
+    timeAgo: "12 days ago",
+    clicks: 118420,
+    amount: 210,
+    timestamp: "23:59 UTC",
+    origin: "sample",
+  },
+  {
+    id: "all-2",
+    bidderName: "InvoiceMint",
+    productName: "InvoiceMint",
+    tagline: "One-click tax-ready PDF invoices for global freelancers.",
+    description:
+      "Supports multi-currency conversion, VAT IDs, and instant payment links.",
+    category: "Finance",
+    domain: "invoicemint.com",
+    url: "https://invoicemint.com",
+    timeAgo: "19 days ago",
+    clicks: 94310,
+    amount: 165,
+    timestamp: "23:57 UTC",
+    origin: "sample",
+  },
+  {
+    id: "all-3",
+    bidderName: "MailBench",
+    productName: "MailBench",
+    tagline: "Local SMTP sandbox for testing transactional emails.",
+    description:
+      "Inspect HTML rendering, spam headers, and webhook payloads without sending real emails.",
+    category: "DevTools",
+    domain: "mailbench.dev",
+    url: "https://mailbench.dev",
+    timeAgo: "1 month ago",
+    clicks: 81905,
+    amount: 120,
+    timestamp: "23:55 UTC",
+    origin: "sample",
+  },
+];
+
 const AuctionContext = createContext<AuctionContextValue | null>(null);
 
 export function AuctionProvider({ children }: { children: ReactNode }) {
+  const [activeTab, setActiveTab] = useState<LeaderboardTab>("today");
   const [highestBid, setHighestBid] = useState<number>(INITIAL_HIGHEST_BID);
-  const [bidInput, setBidInput] = useState<string>(String(INITIAL_HIGHEST_BID + 1));
-  const [bids, setBids] = useState<AuctionBid[]>(INITIAL_SAMPLE_BIDS);
+  const [bidInput, setBidInput] = useState<string>(
+    String(INITIAL_HIGHEST_BID + 1)
+  );
+  const [quickUrl, setQuickUrl] = useState<string>("");
+  const [bids, setBids] = useState<AuctionBid[]>(INITIAL_TODAY_BIDS);
   const [hasUserBid, setHasUserBid] = useState(false);
   const [isOutbid, setIsOutbid] = useState(false);
   const [latestUserBid, setLatestUserBid] = useState<{
@@ -146,15 +312,24 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
       if (input.amount < minRequired) {
         return {
           ok: false,
-          error: `Your bid must be at least ${formatUsd(minRequired)} ($1 above the current ${formatUsd(currentHighest)} highest bid).`,
+          error: `Bid must be at least ${formatUsd(minRequired)} ($1 above current ${formatUsd(currentHighest)}).`,
         };
       }
 
       const cleanName = input.productName.trim();
+      const cleanPitch = input.pitch.trim();
+      const cleanUrl = input.productUrl.trim();
       const newBid: AuctionBid = {
         id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         bidderName: `${cleanName} (You)`,
         productName: cleanName,
+        tagline: cleanPitch,
+        description: `${cleanPitch} Submitted to the daily homepage spotlight auction.`,
+        category: "Indie",
+        domain: extractDomain(cleanUrl),
+        url: cleanUrl,
+        timeAgo: "Just now",
+        clicks: 1,
         amount: input.amount,
         timestamp: formatUtcTimestamp(new Date()),
         origin: "user",
@@ -170,6 +345,7 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
       setIsOutbid(false);
       setOutbidMessage(null);
       setLatestUserBid({ productName: cleanName, amount: input.amount });
+      setActiveTab("today");
 
       // Start the 45-second simulated rival timer once on the user's first valid bid.
       if (!rivalTimerStartedRef.current) {
@@ -183,6 +359,14 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
             id: `rival-${Date.now()}`,
             bidderName: "FocusGrid (Simulated Rival)",
             productName: "FocusGrid",
+            tagline: "Distraction-free time blocking for deep engineering work.",
+            description:
+              "Simulated demo rival bid. Automatically challenges your bid after 45 seconds so you can test raising your bid.",
+            category: "Productivity",
+            domain: "focusgrid.app",
+            url: "https://focusgrid.app",
+            timeAgo: "Just now",
+            clicks: 1240,
             amount: rivalAmount,
             timestamp: formatUtcTimestamp(new Date()),
             origin: "rival",
@@ -199,7 +383,7 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
           setBids((prev) => [rivalBid, ...prev]);
           setIsOutbid(true);
           setOutbidMessage(
-            `You have been outbid. Simulated rival FocusGrid bid ${formatUsd(rivalAmount)}. Raise your bid to ${formatUsd(rivalAmount + 1)} or more to retake the lead.`
+            `You were outbid by simulated rival FocusGrid (${formatUsd(rivalAmount)}). Raise your bid to ${formatUsd(rivalAmount + 1)} or more.`
           );
         }, 45_000);
       }
@@ -212,15 +396,18 @@ export function AuctionProvider({ children }: { children: ReactNode }) {
   return (
     <AuctionContext.Provider
       value={{
-        featuredProduct: {
-          name: "ClipNote",
-          attribution: "by ClipNote",
-        },
+        activeTab,
+        setActiveTab,
+        featuredProduct: INITIAL_TODAY_BIDS[0],
         highestBid,
         nextMinimumBid: highestBid + 1,
         bidInput,
         setBidInput,
+        quickUrl,
+        setQuickUrl,
         bids,
+        yesterdayBids: YESTERDAY_BIDS,
+        allTimeBids: ALL_TIME_BIDS,
         hasUserBid,
         isOutbid,
         latestUserBid,
